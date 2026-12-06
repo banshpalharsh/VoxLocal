@@ -1,0 +1,11 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+# fetched by scripts/fetch-sherpa.sh
+app/src/main/jniLibs/
+app/src/main/java/com/k2fsa/

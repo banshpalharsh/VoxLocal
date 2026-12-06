@@ -1,0 +1,124 @@
+# VoxLocal
+
+Type something, get a voice note. Everything runs on the phone.
+
+I wanted a simple way to turn text into voice notes I could drop into WhatsApp without pasting my text into some online TTS site. Most of the good ones want an account, a subscription, or both, and all of them see what you type. VoxLocal does the whole thing on-device. Once a voice is downloaded you can put the phone in airplane mode and it still works.
+
+## What it does
+
+- Turns text into a voice note (`.m4a` for chat apps, `.wav` if you want to edit it)
+- Two kinds of voices:
+  - **Phone voices**: whatever TTS engine your phone already has (Google, Samsung, etc.). Only offline voices are shown. Good for Hindi, Marathi and other Indian languages.
+  - **Neural voices**: Kokoro, Kitten and Piper models running locally with ONNX Runtime. These sound a lot more natural. One-time download, then fully offline.
+- Speed control for every voice, pitch for phone voices
+- Pick a speaker on multi-voice packs (Kokoro has 11, Kitten 8, LibriTTS-R has 904)
+- Share straight to WhatsApp/Telegram/anything, or save to `Music/VoxLocal`
+- Library of everything you generated, with playback
+- Share text from any app (Chrome, Notes, WhatsApp...) into VoxLocal and it's ready to generate
+- Import a voice pack from local storage, so you never need internet on the phone at all
+
+## Install
+
+1. Open the [Releases](../../releases) page on your phone and download the latest `VoxLocal.apk`.
+2. Android will ask to allow installs from your browser / file manager. Allow it once.
+3. Open VoxLocal.
+
+Needs Android 10 or newer and a 64-bit phone (basically anything from the last 6 years).
+
+## How to use it
+
+**Quick start (no download):**
+1. Type or paste your text on the **Create** tab.
+2. Leave the engine on **Phone voices** and pick a voice.
+3. Tap **Generate voice note**. It plays automatically when it's done.
+4. Tap the share icon and send it.
+
+**Better voices:**
+1. Go to the **Voices** tab.
+2. Download **Kitten Nano** first. It's small and fast, good for testing your phone.
+3. If your phone handles it well, grab **Kokoro**. It's the most natural one but heavier.
+4. Back on **Create**, switch the engine to the voice you downloaded and pick a speaker.
+
+**Hindi / other Indian languages:**
+Phone voices are the easiest route. Tap *Add phone voices* on the Create tab, install the language in your phone's TTS settings, come back and hit refresh next to the voice picker. Hindi neural packs are listed in the Voices tab too.
+
+**No internet on the phone at all:**
+Download a sherpa-onnx TTS pack (`.tar.bz2`) on a computer, copy it to the phone, then use **Voices → Import voice pack from storage**.
+
+**From another app:**
+Select text anywhere → Share → VoxLocal. The text lands in the editor.
+
+## Tips
+
+- First generation with a neural voice takes a few extra seconds because the model loads into memory. After that it's quicker.
+- Long text is fine. It gets split into sentences internally.
+- If a neural voice skips words, it's usually characters that model doesn't support (emoji, other scripts). Try a phone voice for mixed-language text.
+- Voice notes are kept inside the app until you delete them. Use *Save to Music* if you want them visible in your file manager.
+
+## Privacy
+
+- The only network request the app makes is downloading a voice pack you chose.
+- No analytics, no accounts, no ads.
+- Your text and audio never leave the phone unless you share them.
+
+## Building it yourself
+
+You need JDK 17 and the Android SDK (Android Studio is easiest).
+
+```bash
+git clone https://github.com/banshpalharsh/VoxLocal.git
+cd VoxLocal
+bash scripts/fetch-sherpa.sh        # pulls sherpa-onnx native libs + Kotlin bindings
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+On Windows run the fetch script from Git Bash or WSL.
+
+Every push to `main` also builds the APK through GitHub Actions and publishes it as a release, so you can just fork and push.
+
+Change the sherpa-onnx version with `SHERPA_VERSION=x.y.z bash scripts/fetch-sherpa.sh`.
+
+## How it works
+
+```
+text ─► engine ─► float PCM ─► 16-bit PCM ─► WAV + AAC (.m4a via MediaCodec)
+          │
+          ├── Phone voices: Android TextToSpeech.synthesizeToFile, chunked for long text
+          └── Neural: sherpa-onnx OfflineTts (VITS / Kokoro / Kitten) on ONNX Runtime, CPU
+```
+
+Project layout:
+
+| File | What's in it |
+|---|---|
+| `MainActivity.kt` | Compose UI: Create, Voices, Library tabs |
+| `MainViewModel.kt` | State, generation flow, downloads, playback |
+| `Engines.kt` | sherpa-onnx wrapper and the system TTS wrapper |
+| `ModelManager.kt` | Voice pack download, safe tar extraction, model auto-detection |
+| `ModelCatalog.kt` | List of downloadable voice packs |
+| `AudioUtils.kt` | WAV read/write, AAC encoder |
+| `Notes.kt` | Saved notes, sharing, export to Music |
+
+Voice packs are unpacked with path-traversal and symlink checks, and downloads are HTTPS only, since the app pulls archives from the internet.
+
+## Signing
+
+`app/voxlocal.keystore` (password `voxlocal`) is committed on purpose so every CI build installs over the previous one. It's not secret. If you publish your own build anywhere, generate your own key.
+
+## Roadmap
+
+- [ ] OGG/Opus export so WhatsApp shows it as a real voice message
+- [ ] Background generation for very long text
+- [ ] More Indian-language neural voices
+- [ ] Voice cloning, once on-device models get light enough
+
+## Credits
+
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) by k2-fsa for the on-device TTS runtime and converted models (Apache-2.0)
+- Kokoro, KittenTTS and Piper voices, each under its own license
+- Apache Commons Compress for unpacking voice packs
+
+## License
+
+MIT. See [LICENSE](LICENSE).

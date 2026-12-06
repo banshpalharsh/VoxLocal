@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sound-wave bars, 108dp adaptive icon canvas (safe zone 66dp centred) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF8B6CFF" android:pathData="M33,48h6a2,2 0,0 1,2 2v8a2,2 0,0 1,-2 2h-6a2,2 0,0 1,-2 -2v-8a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#FFA48BFF" android:pathData="M45,38h6a2,2 0,0 1,2 2v28a2,2 0,0 1,-2 2h-6a2,2 0,0 1,-2 -2v-28a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#FF5EE6C8" android:pathData="M57,32h6a2,2 0,0 1,2 2v40a2,2 0,0 1,-2 2h-6a2,2 0,0 1,-2 -2v-40a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#FFA48BFF" android:pathData="M69,42h6a2,2 0,0 1,2 2v20a2,2 0,0 1,-2 2h-6a2,2 0,0 1,-2 -2v-20a2,2 0,0 1,2 -2z" />
+</vector>

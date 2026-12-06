@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.VoxLocal" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+    <color name="bg">#FF0D0D12</color>
+    <color name="ic_bg">#FF15121F</color>
+</resources>

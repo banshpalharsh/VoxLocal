@@ -1,0 +1,579 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package dev.banshpal.voxlocal
+
+import android.content.Intent
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.text.format.DateUtils
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
+// ---------------------------------------------------------------- theme
+
+private val Bg = Color(0xFF0D0D12)
+private val Surface1 = Color(0xFF15141C)
+private val Surface2 = Color(0xFF1D1B27)
+private val Accent = Color(0xFF8B6CFF)
+private val Mint = Color(0xFF5EE6C8)
+private val TextHi = Color(0xFFEDEBF5)
+private val Muted = Color(0xFF9A97A8)
+private val Line = Color(0xFF2E2B3A)
+
+private val VoxColors: ColorScheme = darkColorScheme(
+    primary = Accent, onPrimary = Color.White,
+    primaryContainer = Color(0xFF2B2246), onPrimaryContainer = TextHi,
+    secondary = Mint, onSecondary = Color(0xFF06221C),
+    secondaryContainer = Color(0xFF2B2246), onSecondaryContainer = TextHi,
+    background = Bg, onBackground = TextHi,
+    surface = Surface1, onSurface = TextHi,
+    surfaceVariant = Surface2, onSurfaceVariant = Muted,
+    surfaceContainer = Surface1, surfaceContainerHigh = Surface2, surfaceContainerHighest = Surface2,
+    surfaceContainerLow = Surface1, surfaceContainerLowest = Bg,
+    outline = Line, outlineVariant = Line, error = Color(0xFFFF6B81),
+)
+
+private fun icon(name: String, path: String): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .addPath(addPathNodes(path), fill = SolidColor(Color.Black))
+        .build()
+
+private val PauseIcon = icon("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z")
+private val DownloadIcon = icon("Download", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z")
+private val WaveIcon = icon("Wave", "M7,18h2V6H7v12zM11,22h2V2h-2v20zM3,14h2v-4H3v4zM15,18h2V6h-2v12zM19,10v4h2v-4h-2z")
+
+// ---------------------------------------------------------------- activity
+
+class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) vm.receiveShared(intent)
+        setContent {
+            MaterialTheme(colorScheme = VoxColors) { App(vm) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        vm.receiveShared(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Picks up voices installed in the phone's TTS settings while we were away.
+        if (vm.systemReady) vm.refreshSystemVoices()
+    }
+}
+
+// ---------------------------------------------------------------- shell
+
+@Composable
+private fun App(vm: MainViewModel) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm.message) {
+        vm.message?.let {
+            snackbar.showSnackbar(it)
+            vm.message = null
+        }
+    }
+    Scaffold(
+        containerColor = Bg,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = { Header() },
+        bottomBar = {
+            NavigationBar(containerColor = Surface1) {
+                val colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Color.White, indicatorColor = Accent,
+                    unselectedIconColor = Muted, selectedTextColor = TextHi, unselectedTextColor = Muted,
+                )
+                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Default.Home, null) }, label = { Text("Create") }, colors = colors)
+                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(WaveIcon, null) }, label = { Text("Voices") }, colors = colors)
+                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Default.List, null) }, label = { Text("Library") }, colors = colors)
+            }
+        },
+    ) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            when (tab) {
+                0 -> CreateScreen(vm) { tab = 1 }
+                1 -> VoicesScreen(vm)
+                else -> LibraryScreen(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header() {
+    Row(
+        Modifier.fillMaxWidth().background(Bg).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(Accent, Mint))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(WaveIcon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("VoxLocal", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextHi)
+            Text("Text → voice notes · 100% on-device", fontSize = 12.sp, color = Muted)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- building blocks
+
+@Composable
+private fun Section(title: String? = null, content: @Composable () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Surface1),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (title != null) Text(title, fontWeight = FontWeight.SemiBold, color = TextHi, fontSize = 15.sp)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Picker(label: String, value: String, options: List<VoiceOption>, enabled: Boolean = true, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            onClick = { if (enabled) open = true },
+            shape = RoundedCornerShape(14.dp),
+            color = Surface2,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontSize = 11.sp, color = Muted)
+                    Text(value, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Default.ArrowDropDown, null, tint = Muted)
+            }
+        }
+        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp).background(Surface2)) {
+            options.forEach { o ->
+                DropdownMenuItem(text = { Text(o.label, color = TextHi) }, onClick = { open = false; onPick(o.id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, fmt: (Float) -> String, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    Column {
+        Row {
+            Text(label, color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(fmt(value), color = TextHi, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        Slider(value = value, onValueChange = onChange, valueRange = range, onValueChangeFinished = onDone)
+    }
+}
+
+private fun formatDur(s: Double): String {
+    val t = s.roundToInt()
+    return "%d:%02d".format(t / 60, t % 60)
+}
+
+// ---------------------------------------------------------------- create
+
+@Composable
+private fun CreateScreen(vm: MainViewModel, openVoices: () -> Unit) {
+    val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val isSystem = vm.engineId == SYSTEM_ENGINE
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Section {
+            OutlinedTextField(
+                value = vm.text,
+                onValueChange = vm::updateText,
+                placeholder = { Text("Type or paste what you want to say…", color = Muted) },
+                minLines = 6,
+                maxLines = 14,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Accent, unfocusedBorderColor = Line,
+                    focusedContainerColor = Surface2, unfocusedContainerColor = Surface2,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${vm.text.length} chars", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton({ clipboard.getText()?.text?.let { vm.updateText(it) } }) { Text("Paste") }
+                TextButton({ vm.updateText("") }, enabled = vm.text.isNotEmpty()) { Text("Clear") }
+            }
+        }
+
+        Section("Voice") {
+            val engines = vm.engineOptions()
+            Picker("Engine", engines.firstOrNull { it.id == vm.engineId }?.label ?: "Phone voices", engines, !vm.busy) {
+                vm.selectEngine(it)
+            }
+            if (isSystem) {
+                val voices = listOf(VoiceOption("", "Default voice")) + vm.systemVoices
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Picker(
+                            "Phone voice (${vm.systemVoices.size} offline)",
+                            vm.systemVoices.firstOrNull { it.id == vm.systemVoice }?.label ?: "Default voice",
+                            voices,
+                        ) { vm.selectSystemVoice(it) }
+                    }
+                    IconButton({ vm.refreshSystemVoices() }) { Icon(Icons.Default.Refresh, "Refresh", tint = Muted) }
+                }
+                TextButton({ openTtsSettings(ctx) }) { Text("Add phone voices (Hindi, Marathi, accents…)") }
+                if (vm.installed.isEmpty()) {
+                    Surface(onClick = openVoices, shape = RoundedCornerShape(14.dp), color = Color(0xFF221C38)) {
+                        Text(
+                            "Want far more natural voices? Download a free neural voice pack in the Voices tab — it runs fully offline.",
+                            color = TextHi, fontSize = 13.sp, modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            } else if (vm.speakers.size in 2..60) {
+                Picker(
+                    "Speaker",
+                    vm.speakers.getOrNull(vm.speakerIndex) ?: "Speaker ${vm.speakerIndex}",
+                    vm.speakers.mapIndexed { i, s -> VoiceOption(i.toString(), s) },
+                ) { vm.selectSpeaker(it.toInt()) }
+            } else if (vm.speakers.size > 60) {
+                LabeledSlider(
+                    "Speaker (of ${vm.speakers.size})", vm.speakerIndex.toFloat(), 0f..(vm.speakers.size - 1).toFloat(),
+                    { "#${it.roundToInt()}" }, { vm.selectSpeaker(it.roundToInt()) }, {},
+                )
+            }
+            LabeledSlider("Speed", vm.speed, 0.5f..2.0f, { "%.2fx".format(it) }, { vm.speed = it }, vm::persistSliders)
+            if (isSystem) {
+                LabeledSlider("Pitch", vm.pitch, 0.5f..2.0f, { "%.2f".format(it) }, { vm.pitch = it }, vm::persistSliders)
+            }
+        }
+
+        Button(
+            onClick = vm::generate,
+            enabled = !vm.busy && vm.text.isNotBlank(),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        ) {
+            if (vm.busy) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(vm.busyLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                Icon(WaveIcon, null)
+                Spacer(Modifier.width(10.dp))
+                Text("Generate voice note", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            }
+        }
+
+        vm.lastNote?.let { n -> NoteCard(vm, n, highlight = true) }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+private fun openTtsSettings(ctx: android.content.Context) {
+    val tries = listOf(
+        Intent("com.android.settings.TTS_SETTINGS"),
+        Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA),
+    )
+    for (i in tries) {
+        if (runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+}
+
+// ---------------------------------------------------------------- note card
+
+@Composable
+private fun NoteCard(vm: MainViewModel, n: Note, highlight: Boolean = false) {
+    val ctx = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    val isPlaying = vm.playing == n.base
+    Card(
+        colors = CardDefaults.cardColors(containerColor = if (highlight) Color(0xFF1C1730) else Surface1),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, if (highlight) Accent.copy(alpha = 0.5f) else Line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledIconButton(
+                onClick = { vm.togglePlay(n) },
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = if (isPlaying) Mint else Accent),
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(if (isPlaying) PauseIcon else Icons.Default.PlayArrow, null, tint = if (isPlaying) Color.Black else Color.White)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(n.text, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${formatDur(n.durationSec)} · ${n.voice} · " +
+                        DateUtils.getRelativeTimeSpanString(n.createdAt),
+                    color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton({ ctx.startActivity(vm.notesRepo.shareIntent(n, asWav = false)) }) {
+                Icon(Icons.Default.Share, "Share", tint = TextHi)
+            }
+            Box {
+                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More", tint = Muted) }
+                DropdownMenu(menu, { menu = false }, Modifier.background(Surface2)) {
+                    DropdownMenuItem(
+                        text = { Text("Share as WAV", color = TextHi) },
+                        leadingIcon = { Icon(Icons.Default.Share, null, tint = Muted) },
+                        onClick = { menu = false; ctx.startActivity(vm.notesRepo.shareIntent(n, asWav = true)) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Save M4A to Music", color = TextHi) },
+                        leadingIcon = { Icon(DownloadIcon, null, tint = Muted) },
+                        onClick = { menu = false; vm.export(n, asWav = false) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Save WAV to Music", color = TextHi) },
+                        leadingIcon = { Icon(DownloadIcon, null, tint = Muted) },
+                        onClick = { menu = false; vm.export(n, asWav = true) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Use this text again", color = TextHi) },
+                        leadingIcon = { Icon(Icons.Default.Refresh, null, tint = Muted) },
+                        onClick = { menu = false; vm.updateText(n.text) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = Color(0xFFFF6B81)) },
+                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF6B81)) },
+                        onClick = { menu = false; vm.deleteNote(n) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- library
+
+@Composable
+private fun LibraryScreen(vm: MainViewModel) {
+    if (vm.notes.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            Text("No voice notes yet.\nGenerate one on the Create tab.", color = Muted, fontSize = 14.sp)
+        }
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { Spacer(Modifier.height(4.dp)) }
+        items(vm.notes, key = { it.base }) { n -> NoteCard(vm, n) }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+// ---------------------------------------------------------------- voices
+
+@Composable
+private fun VoicesScreen(vm: MainViewModel) {
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.importModel(it) }
+    }
+    var customUrl by rememberSaveable { mutableStateOf("") }
+    val installedIds = vm.installed.map { it.id }.toSet()
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Neural voices are downloaded once, then everything runs on your phone's CPU. Your text never leaves the device.",
+                color = Muted, fontSize = 13.sp,
+            )
+        }
+        if (vm.installed.isNotEmpty()) {
+            item { SectionLabel("Installed") }
+            items(vm.installed, key = { "i-" + it.id }) { m ->
+                Section {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(m.displayName, color = TextHi, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${m.kind.name.lowercase().replaceFirstChar { it.uppercase() }} · ${m.sizeBytes / (1024 * 1024)} MB",
+                                color = Muted, fontSize = 12.sp,
+                            )
+                        }
+                        OutlinedButton({ vm.selectEngine(m.id) }, enabled = !vm.busy) { Text(if (vm.engineId == m.id) "In use" else "Use") }
+                        IconButton({ vm.deleteModel(m.id) }, enabled = !vm.busy) {
+                            Icon(Icons.Default.Delete, "Delete", tint = Muted)
+                        }
+                    }
+                }
+            }
+        }
+
+        item { SectionLabel("Download voice packs") }
+        items(ModelCatalog.entries.filter { it.id !in installedIds }, key = { "c-" + it.id }) { e ->
+            val progress = vm.downloads[e.id]
+            Section {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(e.name, color = TextHi, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                e.language, color = Mint, fontSize = 11.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                    .background(Mint.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        Text(e.description, color = Muted, fontSize = 12.sp)
+                    }
+                    if (progress == null) {
+                        FilledIconButton({ vm.download(e) }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)) {
+                            Icon(DownloadIcon, "Download", tint = Color.White)
+                        }
+                    } else {
+                        TextButton({ vm.cancelDownload(e.id) }) { Text("Cancel") }
+                    }
+                }
+                if (progress != null) {
+                    if (progress < 0f) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint)
+                    } else {
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Mint)
+                        Text(if (progress >= 0.9f) "Installing…" else "${(progress / 0.9f * 100).roundToInt()}%", color = Muted, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+
+        item { SectionLabel("Fully offline / advanced") }
+        item {
+            Section {
+                Text(
+                    "Already have a sherpa-onnx TTS pack (.tar.bz2) on your phone? Import it without internet.",
+                    color = Muted, fontSize = 13.sp,
+                )
+                OutlinedButton({ importer.launch(arrayOf("*/*")) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Import voice pack from storage")
+                }
+                OutlinedTextField(
+                    value = customUrl, onValueChange = { customUrl = it },
+                    singleLine = true,
+                    label = { Text("Or paste a .tar.bz2 link") },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, unfocusedBorderColor = Line),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton({ vm.downloadCustom(customUrl); customUrl = "" }, enabled = customUrl.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Text("Download from link")
+                }
+            }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun SectionLabel(t: String) {
+    Text(t.uppercase(), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+}
