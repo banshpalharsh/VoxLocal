@@ -369,7 +369,7 @@ private fun CreateScreen(vm: MainViewModel, openVoices: () -> Unit) {
                     val m = vm.speakers.count { it.gender == Gender.MALE }
                     val opts = listOf(null to "All ${vm.speakers.size}", Gender.FEMALE to "Female $f", Gender.MALE to "Male $m")
                         .filter { it.first == null || (if (it.first == Gender.FEMALE) f else m) > 0 }
-                    ChipRow(opts.map { it.second to (vm.speakerGender == it.first) }) { i -> vm.setSpeakerGender(opts[i].first) }
+                    ChipRow(opts.map { it.second to (vm.speakerGender == it.first) }) { i -> vm.filterSpeakersBy(opts[i].first) }
                 }
                 val shown = vm.filteredSpeakers()
                 val cur = vm.speakers.getOrNull(vm.speakerIndex)

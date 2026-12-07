@@ -63,6 +63,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** null = all. Filters the speaker picker on the Create tab. */
     var speakerGender by mutableStateOf<Gender?>(null)
+        private set
     /** null = all languages. Filters the phone voice picker. */
     var systemLanguage by mutableStateOf(prefs.getString("sysLang", null))
         private set
@@ -131,7 +132,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun filteredSpeakers(): List<SpeakerInfo> =
         speakerGender?.let { g -> speakers.filter { it.gender == g } } ?: speakers
 
-    fun setSpeakerGender(g: Gender?) {
+    fun filterSpeakersBy(g: Gender?) {
         speakerGender = g
         val shown = filteredSpeakers()
         if (shown.none { it.id == speakerIndex }) shown.firstOrNull()?.let { selectSpeaker(it.id) }
