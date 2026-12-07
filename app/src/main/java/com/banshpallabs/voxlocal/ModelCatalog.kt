@@ -70,7 +70,7 @@ object ModelCatalog {
         CatalogEntry(
             "sherpa-onnx-pocket-tts-int8-2026-01-26", "My Voice (Pocket TTS)", "English",
             "Clone your own voice from a 10-second recording. English text only.",
-            BASE + "sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2", 0, Quality.BEST,
+            BASE + "sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2", 93, Quality.BEST,
         ),
         CatalogEntry(
             "vits-piper-en_US-amy-low", "Piper Amy", "English",

@@ -6,11 +6,14 @@ I wanted a simple way to turn text into voice notes I could drop into WhatsApp w
 
 ## What it does
 
+- **My Voice (beta):** record about 10 seconds of yourself once, then type anything and hear it in your own voice. The cloning model (Kyutai Pocket TTS) runs on the phone and the recording never leaves it. English text only.
 - Turns text into a voice note (`.m4a` for chat apps, `.wav` if you want to edit it)
 - Two kinds of voices:
   - **Phone voices**: whatever TTS engine your phone already has (Google, Samsung, etc.). Only offline voices are shown. Good for Hindi, Marathi and other Indian languages.
   - **Neural voices**: Kokoro, Kitten and Piper models running locally with ONNX Runtime. These sound a lot more natural. One-time download, then fully offline.
 - Speed control for every voice, pitch for phone voices
+- Word count and spoken-length estimate while you type
+- Calm low-contrast colours that follow your phone's light / dark mode
 - **Preview** button: hear the selected voice say a short line before you generate anything (Hindi voices preview in Hindi)
 - Male / Female filter for speakers, with names and accents (US, UK, Hindi, Chinese)
 - Voice packs can be filtered by gender and language, and show size, quality and how many male/female voices are inside
@@ -65,6 +68,14 @@ Download a sherpa-onnx TTS pack (`.tar.bz2`) on a computer, copy it to the phone
 
 **From another app:**
 Select text anywhere → Share → VoxLocal. The text lands in the editor.
+
+**My Voice:**
+1. Voices tab → **My Voice** card → **Get voice cloning** (93 MB, one time).
+2. Tap **Record my voice**, confirm it's your voice, and read the short text on screen.
+3. The app checks the take: length, clipping, loudness and background noise, with a plain-English tip for anything that needs fixing. Listen, retake if needed, name it, save.
+4. On Create, the voice source switches to My Voice. Type English text and generate.
+
+Only use your own voice, or someone's voice with their clear permission. Every note has *Report this audio* in its menu.
 
 ## Tips
 
@@ -134,6 +145,7 @@ Project layout:
 | `AudioUtils.kt` | WAV read/write, AAC encoder |
 | `Notes.kt` | Saved notes, sharing, export to Music |
 | `Ads.kt` | Consent, ad loading and the frequency rules above |
+| `MyVoice.kt` | Mic recorder, recording quality checks, saved voices |
 
 Voice packs are unpacked with path-traversal and symlink checks, and downloads are HTTPS only, since the app pulls archives from the internet.
 
@@ -154,13 +166,14 @@ Version code = workflow run number, so every Play upload is automatically higher
 - [ ] Background generation for very long text
 - [ ] More Indian-language neural voices
 - [ ] Favourite voices
-- [ ] Voice cloning, once on-device models get light enough
+- [ ] My Voice for Hindi once an on-device model supports it
 
 ## Credits
 
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) by k2-fsa for the on-device TTS runtime and converted models (Apache-2.0)
 - Kokoro, KittenTTS and Piper voices, each under its own license
 - Apache Commons Compress for unpacking voice packs
+- [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai for My Voice (weights CC BY 4.0)
 
 ## License
 
