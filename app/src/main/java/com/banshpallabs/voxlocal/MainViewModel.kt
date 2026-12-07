@@ -33,6 +33,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val notesRepo = NotesRepo(ctx)
     private val sherpa = SherpaEngine()
     private val system = SystemEngine(ctx)
+    private val myVoicesRepo = MyVoicesRepo(ctx)
+    private val recorder = VoiceRecorder()
+
+    // ------------------------------------------------------------ My Voice (cloning) state
+    val myVoices = mutableStateListOf<MyVoice>()
+    /** Reference .wav for each speaker index when the Pocket (cloning) engine is selected. */
+    private val pocketRefs = mutableListOf<java.io.File>()
+    var cloneConsent by mutableStateOf(prefs.getBoolean("cloneConsent", false))
+        private set
+    var recording by mutableStateOf(false)
+        private set
+    var recordLevel by mutableStateOf(0f)
+        private set
+    var recordSeconds by mutableStateOf(0f)
+        private set
+    var pendingTake by mutableStateOf<Pcm?>(null)
+        private set
+    var pendingReport by mutableStateOf<QualityReport?>(null)
+        private set
 
     // ------------------------------------------------------------ UI state
     var text by mutableStateOf(prefs.getString("draft", "") ?: "")
@@ -79,6 +98,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         refreshModels()
         refreshNotes()
+        refreshMyVoices()
         viewModelScope.launch {
             systemReady = system.init()
             refreshSystemVoices()
@@ -184,6 +204,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val m = currentModel()
         speakers.clear()
         if (m == null) return
+        if (m.kind == ModelKind.POCKET) {
+            // Cloning engine: "speakers" are the user's recordings plus samples shipped in the pack.
+            pocketRefs.clear()
+            myVoices.forEach { v ->
+                speakers += SpeakerInfo(pocketRefs.size, v.name, Gender.UNKNOWN, "Your voice")
+                pocketRefs += v.wav
+            }
+            m.sampleVoices.forEach { f ->
+                val nice = f.nameWithoutExtension.replace('_', ' ').replace('-', ' ').replaceFirstChar { it.uppercase() }
+                speakers += SpeakerInfo(pocketRefs.size, "Sample: $nice", Gender.UNKNOWN, "")
+                pocketRefs += f
+            }
+            if (speakerIndex >= speakers.size) selectSpeaker(0)
+            return
+        }
         viewModelScope.launch {
             busy = true; busyLabel = "Loading ${m.displayName}…"
             try {
@@ -221,7 +256,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val v = systemVoices.firstOrNull { it.id == systemVoice }
                         p to (v?.let { "Phone · ${it.language} ${it.label}" } ?: "Phone · default voice")
                     } else {
-                        val p = sherpa.synthesize(m, input, speakerIndex, speed)
+                        val p = if (m.kind == ModelKind.POCKET) {
+                            sherpa.synthesizeCloned(m, input, cloneReference(), speed)
+                        } else {
+                            sherpa.synthesize(m, input, speakerIndex, speed)
+                        }
                         p to "${m.displayName} · ${speakers.getOrNull(speakerIndex)?.name ?: "Speaker $speakerIndex"}"
                     }
                 }
@@ -238,6 +277,100 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 busy = false
             }
         }
+    }
+
+    // ------------------------------------------------------------ My Voice
+
+    private fun cloneReference(): Pcm {
+        val f = pocketRefs.getOrNull(speakerIndex)
+            ?: throw java.io.IOException("Record your voice first: Voices tab → My Voice")
+        return AudioUtils.readWav(f)
+    }
+
+    val cloneModel: InstalledModel? get() = installed.firstOrNull { it.kind == ModelKind.POCKET }
+
+    fun refreshMyVoices() {
+        myVoices.clear()
+        myVoices.addAll(myVoicesRepo.list())
+        if (currentModel()?.kind == ModelKind.POCKET) refreshSpeakers()
+    }
+
+    fun giveCloneConsent() {
+        cloneConsent = true
+        prefs.edit().putBoolean("cloneConsent", true).apply()
+    }
+
+    fun startRecording() {
+        if (recording) return
+        stopPlayback()
+        pendingTake = null
+        pendingReport = null
+        try {
+            recorder.start()
+        } catch (t: Throwable) {
+            message = t.message ?: "Couldn't start the microphone"
+            return
+        }
+        recording = true
+        viewModelScope.launch {
+            while (recorder.isRunning) {
+                recordLevel = recorder.level
+                recordSeconds = recorder.samplesSoFar() / recorder.sampleRate.toFloat()
+                kotlinx.coroutines.delay(80)
+            }
+            finishRecording() // also hit when the 25 s limit is reached
+        }
+    }
+
+    fun finishRecording() {
+        if (!recording) return
+        recording = false
+        recordLevel = 0f
+        val take = VoiceQuality.clean(recorder.stop())
+        pendingTake = take
+        pendingReport = VoiceQuality.check(take)
+    }
+
+    fun playTake() {
+        val t = pendingTake ?: return
+        if (playing == "__take__") { stopPlayback(); return }
+        stopPlayback()
+        val f = java.io.File(ctx.cacheDir, "take.wav")
+        AudioUtils.writeWav(f, t)
+        playFile(f, "__take__")
+    }
+
+    fun discardTake() {
+        if (playing == "__take__") stopPlayback()
+        pendingTake = null
+        pendingReport = null
+    }
+
+    fun saveTake(name: String) {
+        val t = pendingTake ?: return
+        if (playing == "__take__") stopPlayback()
+        val v = myVoicesRepo.save(name.trim().ifBlank { "My voice" }, t)
+        pendingTake = null
+        pendingReport = null
+        refreshMyVoices()
+        // Jump straight to the new voice if the cloning engine is installed.
+        cloneModel?.let { m ->
+            selectEngine(m.id)
+            speakers.indexOfFirst { it.name == v.name && it.accent == "Your voice" }.takeIf { it >= 0 }?.let { selectSpeaker(it) }
+        }
+        message = "Saved \"${v.name}\". Type something on Create to hear it."
+    }
+
+    fun deleteMyVoice(v: MyVoice) {
+        if (playing == "mv-" + v.id) stopPlayback()
+        myVoicesRepo.delete(v)
+        refreshMyVoices()
+    }
+
+    fun togglePlayMyVoice(v: MyVoice) {
+        if (playing == "mv-" + v.id) { stopPlayback(); return }
+        stopPlayback()
+        playFile(v.wav, "mv-" + v.id)
     }
 
     // ------------------------------------------------------------ preview
@@ -260,7 +393,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         val spk = speakers.getOrNull(speakerIndex)
                         val lang = if (spk?.accent == "Chinese") "Chinese" else ModelCatalog.byId(m.id)?.language ?: "English"
-                        sherpa.synthesize(m, ModelCatalog.sampleText(lang), speakerIndex, speed)
+                        if (m.kind == ModelKind.POCKET) {
+                            sherpa.synthesizeCloned(m, ModelCatalog.sampleText("English"), cloneReference(), speed)
+                        } else {
+                            sherpa.synthesize(m, ModelCatalog.sampleText(lang), speakerIndex, speed)
+                        }
                     }
                 }
                 val f = java.io.File(ctx.cacheDir, "preview.wav")
@@ -382,6 +519,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        if (recording) runCatching { recorder.stop() }
         stopPlayback()
         sherpa.release()
         system.shutdown()

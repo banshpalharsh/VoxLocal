@@ -33,5 +33,7 @@ curl -fsSL --retry 3 -o "$KT_DIR/Tts.kt" \
   "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$VER/sherpa-onnx/kotlin-api/Tts.kt"
 echo "Tts.kt: $(wc -l < "$KT_DIR/Tts.kt") lines"
 grep -nE '^(data )?class |fun (generate|numSpeakers|sampleRate|release)\b' "$KT_DIR/Tts.kt" || true
+echo "--- Pocket + GenerationConfig fields"
+sed -n '/class OfflineTtsPocketModelConfig/,/^)/p;/class GenerationConfig/,/^)/p' "$KT_DIR/Tts.kt" || true
 
 rm -rf "$WORK"

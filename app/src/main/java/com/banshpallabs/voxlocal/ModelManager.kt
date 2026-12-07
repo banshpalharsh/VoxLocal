@@ -13,7 +13,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-enum class ModelKind { VITS, KOKORO, KITTEN }
+enum class ModelKind { VITS, KOKORO, KITTEN, POCKET }
 
 data class InstalledModel(
     val id: String,
@@ -26,7 +26,13 @@ data class InstalledModel(
     val lexicon: String,
     val dataDir: String,
     val sizeBytes: Long,
-)
+    /** Pocket TTS file paths (lmFlow, lmMain, encoder, decoder, textConditioner, vocabJson, tokenScoresJson). */
+    val pocket: Map<String, String> = emptyMap(),
+    /** Sample voices shipped inside a cloning pack (reference .wav files). */
+    val sampleVoices: List<File> = emptyList(),
+) {
+    val canClone get() = kind == ModelKind.POCKET
+}
 
 class ModelManager(private val context: Context) {
 
@@ -163,8 +169,11 @@ class ModelManager(private val context: Context) {
         }
     }
 
+    private fun isRoot(dir: File) =
+        File(dir, "tokens.txt").isFile || File(dir, "vocab.json").isFile
+
     private fun findRoot(dir: File, depth: Int = 0): File? {
-        if (File(dir, "tokens.txt").isFile) return dir
+        if (isRoot(dir)) return dir
         if (depth >= 3) return null
         dir.listFiles { f -> f.isDirectory }?.forEach { sub -> findRoot(sub, depth + 1)?.let { return it } }
         return null
@@ -172,6 +181,7 @@ class ModelManager(private val context: Context) {
 
     private fun detect(installDir: File): InstalledModel {
         val root = findRoot(installDir) ?: throw IOException("Not a sherpa-onnx TTS pack (no tokens.txt)")
+        detectPocket(installDir, root)?.let { return it }
         val onnx = root.listFiles { f -> f.isFile && f.name.endsWith(".onnx") }?.sortedBy { it.name }
             ?: emptyList()
         if (onnx.isEmpty()) throw IOException("No .onnx model in pack")
@@ -189,7 +199,7 @@ class ModelManager(private val context: Context) {
             ModelKind.KOKORO -> root.listFiles { f -> f.isFile && f.name.startsWith("lexicon") && f.name.endsWith(".txt") }
                 ?.sortedBy { it.name }?.joinToString(",") { it.absolutePath } ?: ""
             ModelKind.VITS -> File(root, "lexicon.txt").takeIf { it.isFile }?.absolutePath ?: ""
-            ModelKind.KITTEN -> ""
+            ModelKind.KITTEN, ModelKind.POCKET -> ""
         }
         val id = installDir.name
         val name = ModelCatalog.byId(id)?.name ?: root.name
@@ -204,6 +214,41 @@ class ModelManager(private val context: Context) {
             lexicon = lexicon,
             dataDir = if (espeak.isDirectory) espeak.absolutePath else "",
             sizeBytes = installDir.walkTopDown().filter { it.isFile }.sumOf { it.length() },
+        )
+    }
+
+    /** Pocket TTS (voice cloning) packs: lm_flow / lm_main / encoder / decoder / text_conditioner + vocab. */
+    private fun detectPocket(installDir: File, root: File): InstalledModel? {
+        val files = root.listFiles()?.filter { it.isFile } ?: return null
+        fun pick(prefix: String): String? {
+            val c = files.filter { it.name.startsWith(prefix) && it.name.endsWith(".onnx") }
+            return (c.firstOrNull { it.name.contains("int8") } ?: c.firstOrNull())?.absolutePath
+        }
+        val lmMain = pick("lm_main") ?: return null
+        val paths = mapOf(
+            "lmFlow" to (pick("lm_flow") ?: throw IOException("Pocket pack is missing lm_flow")),
+            "lmMain" to lmMain,
+            "encoder" to (pick("encoder") ?: throw IOException("Pocket pack is missing encoder")),
+            "decoder" to (pick("decoder") ?: throw IOException("Pocket pack is missing decoder")),
+            "textConditioner" to (pick("text_conditioner") ?: throw IOException("Pocket pack is missing text_conditioner")),
+            "vocabJson" to File(root, "vocab.json").absolutePath,
+            "tokenScoresJson" to File(root, "token_scores.json").absolutePath,
+        )
+        val wavs = root.walkTopDown().filter { it.isFile && it.extension.equals("wav", true) }.sortedBy { it.name }.toList()
+        val id = installDir.name
+        return InstalledModel(
+            id = id,
+            displayName = ModelCatalog.byId(id)?.name ?: root.name,
+            kind = ModelKind.POCKET,
+            root = root,
+            model = lmMain,
+            tokens = "",
+            voices = "",
+            lexicon = "",
+            dataDir = "",
+            sizeBytes = installDir.walkTopDown().filter { it.isFile }.sumOf { it.length() },
+            pocket = paths,
+            sampleVoices = wavs,
         )
     }
 }

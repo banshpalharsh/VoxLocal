@@ -52,6 +52,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -82,6 +85,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,27 +112,69 @@ import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------- theme
 
-private val Bg = Color(0xFF0D0D12)
-private val Surface1 = Color(0xFF15141C)
-private val Surface2 = Color(0xFF1D1B27)
-private val Accent = Color(0xFF8B6CFF)
-private val Mint = Color(0xFF5EE6C8)
-private val TextHi = Color(0xFFEDEBF5)
-private val Muted = Color(0xFF9A97A8)
-private val Line = Color(0xFF2E2B3A)
-
-private val VoxColors: ColorScheme = darkColorScheme(
-    primary = Accent, onPrimary = Color.White,
-    primaryContainer = Color(0xFF2B2246), onPrimaryContainer = TextHi,
-    secondary = Mint, onSecondary = Color(0xFF06221C),
-    secondaryContainer = Color(0xFF2B2246), onSecondaryContainer = TextHi,
-    background = Bg, onBackground = TextHi,
-    surface = Surface1, onSurface = TextHi,
-    surfaceVariant = Surface2, onSurfaceVariant = Muted,
-    surfaceContainer = Surface1, surfaceContainerHigh = Surface2, surfaceContainerHighest = Surface2,
-    surfaceContainerLow = Surface1, surfaceContainerLowest = Bg,
-    outline = Line, outlineVariant = Line, error = Color(0xFFFF6B81),
+/**
+ * Two calm palettes. Low saturation, no pure white or pure black, soft blue + soft teal accents.
+ * Follows the phone's light/dark setting.
+ */
+@androidx.compose.runtime.Immutable
+private data class Palette(
+    val bg: Color, val surface1: Color, val surface2: Color, val line: Color,
+    val text: Color, val muted: Color, val accent: Color, val onAccent: Color,
+    val mint: Color, val selected: Color, val highlight: Color, val danger: Color, val dark: Boolean,
 )
+
+private val NightPalette = Palette(
+    bg = Color(0xFF0F1115), surface1 = Color(0xFF161A20), surface2 = Color(0xFF1F242C), line = Color(0xFF2B313B),
+    text = Color(0xFFE4E7ED), muted = Color(0xFF98A1B0), accent = Color(0xFF8FB3FF), onAccent = Color(0xFF0C1A33),
+    mint = Color(0xFF7DD3C0), selected = Color(0xFF1D2A40), highlight = Color(0xFF162133), danger = Color(0xFFF28B82),
+    dark = true,
+)
+
+private val DayPalette = Palette(
+    bg = Color(0xFFF5F6F8), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFEDF0F4), line = Color(0xFFDCE1E8),
+    text = Color(0xFF1C2029), muted = Color(0xFF5E6777), accent = Color(0xFF3B63C8), onAccent = Color(0xFFFFFFFF),
+    mint = Color(0xFF1A8A76), selected = Color(0xFFE2E9FA), highlight = Color(0xFFEBF1FC), danger = Color(0xFFC0392B),
+    dark = false,
+)
+
+private val LocalPalette = androidx.compose.runtime.staticCompositionLocalOf { NightPalette }
+
+private val Bg: Color @Composable get() = LocalPalette.current.bg
+private val Surface1: Color @Composable get() = LocalPalette.current.surface1
+private val Surface2: Color @Composable get() = LocalPalette.current.surface2
+private val Accent: Color @Composable get() = LocalPalette.current.accent
+private val OnAccent: Color @Composable get() = LocalPalette.current.onAccent
+private val Mint: Color @Composable get() = LocalPalette.current.mint
+private val TextHi: Color @Composable get() = LocalPalette.current.text
+private val Muted: Color @Composable get() = LocalPalette.current.muted
+private val Line: Color @Composable get() = LocalPalette.current.line
+private val Selected: Color @Composable get() = LocalPalette.current.selected
+private val Highlight: Color @Composable get() = LocalPalette.current.highlight
+private val Danger: Color @Composable get() = LocalPalette.current.danger
+
+private fun schemeFor(p: Palette): ColorScheme {
+    val base = if (p.dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = p.accent, onPrimary = p.onAccent,
+        primaryContainer = p.selected, onPrimaryContainer = p.text,
+        secondary = p.mint, onSecondary = p.onAccent,
+        secondaryContainer = p.selected, onSecondaryContainer = p.text,
+        background = p.bg, onBackground = p.text,
+        surface = p.surface1, onSurface = p.text,
+        surfaceVariant = p.surface2, onSurfaceVariant = p.muted,
+        surfaceContainer = p.surface1, surfaceContainerHigh = p.surface2, surfaceContainerHighest = p.surface2,
+        surfaceContainerLow = p.surface1, surfaceContainerLowest = p.bg,
+        outline = p.line, outlineVariant = p.line, error = p.danger,
+    )
+}
+
+@Composable
+private fun VoxTheme(content: @Composable () -> Unit) {
+    val p = if (androidx.compose.foundation.isSystemInDarkTheme()) NightPalette else DayPalette
+    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides p) {
+        MaterialTheme(colorScheme = schemeFor(p), content = content)
+    }
+}
 
 private fun icon(name: String, path: String): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
@@ -137,6 +183,8 @@ private fun icon(name: String, path: String): ImageVector =
 
 private val PauseIcon = icon("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z")
 private val DownloadIcon = icon("Download", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z")
+private val MicIcon = icon("Mic", "M12,14c1.66,0 2.99,-1.34 2.99,-3L15,5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11L5,11c0,3.41 2.72,6.23 6,6.72L11,21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z")
+private val StopIcon = icon("Stop", "M6,6h12v12H6z")
 private val WaveIcon = icon("Wave", "M7,18h2V6H7v12zM11,22h2V2h-2v20zM3,14h2v-4H3v4zM15,18h2V6h-2v12zM19,10v4h2v-4h-2z")
 
 // ---------------------------------------------------------------- activity
@@ -150,7 +198,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) vm.receiveShared(intent)
         Ads.gatherConsent(this)
         setContent {
-            MaterialTheme(colorScheme = VoxColors) { App(vm) }
+            VoxTheme { App(vm) }
         }
     }
 
@@ -186,7 +234,7 @@ private fun App(vm: MainViewModel) {
         bottomBar = {
             NavigationBar(containerColor = Surface1) {
                 val colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Color.White, indicatorColor = Accent,
+                    selectedIconColor = OnAccent, indicatorColor = Accent,
                     unselectedIconColor = Muted, selectedTextColor = TextHi, unselectedTextColor = Muted,
                 )
                 NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Default.Home, null) }, label = { Text("Create") }, colors = colors)
@@ -204,6 +252,18 @@ private fun App(vm: MainViewModel) {
         }
     }
     if (about) AboutSheet { about = false }
+}
+
+private const val SUPPORT_EMAIL = "harshapps.dev@gmail.com"
+
+/** In-app reporting for AI-generated audio (Google Play AI-Generated Content policy). */
+private fun reportAudio(ctx: android.content.Context, n: Note) {
+    val body = "What's wrong with this audio?\n\n\n---\nVoice: ${n.voice}\nText: ${n.text.take(500)}\nApp: ${BuildConfig.VERSION_NAME}"
+    val i = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$SUPPORT_EMAIL"))
+        .putExtra(Intent.EXTRA_SUBJECT, "VoxLocal: report generated audio")
+        .putExtra(Intent.EXTRA_TEXT, body)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(i) }
 }
 
 private const val PRIVACY_URL = "https://banshpalharsh.github.io/voxlocal/privacy-policy.html"
@@ -263,7 +323,7 @@ private fun Header(onAbout: () -> Unit) {
             Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
                 .background(Brush.linearGradient(listOf(Accent, Mint))),
             contentAlignment = Alignment.Center,
-        ) { Icon(WaveIcon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+        ) { Icon(WaveIcon, null, tint = OnAccent, modifier = Modifier.size(22.dp)) }
         Spacer(Modifier.width(12.dp))
         Column {
             Text("VoxLocal", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextHi)
@@ -336,7 +396,7 @@ private fun PickerSheet(title: String, selected: String, options: List<VoiceOpti
                     val isSel = o.label == selected
                     Surface(
                         onClick = { onPick(o.id) },
-                        color = if (isSel) Color(0xFF241D3B) else Color.Transparent,
+                        color = if (isSel) Selected else Color.Transparent,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -397,7 +457,7 @@ private fun ChipRow(options: List<Pair<String, Boolean>>, onClick: (Int) -> Unit
                 shape = RoundedCornerShape(10.dp),
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = Surface2, labelColor = Muted,
-                    selectedContainerColor = Accent, selectedLabelColor = Color.White,
+                    selectedContainerColor = Accent, selectedLabelColor = OnAccent,
                 ),
             )
         }
@@ -435,7 +495,13 @@ private fun CreateScreen(vm: MainViewModel, openVoices: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${vm.text.length} chars", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                val words = vm.text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+                // ~150 words per minute at 1.0x
+                val secs = (words / 2.5f / vm.speed).roundToInt()
+                Text(
+                    if (words == 0) "0 words" else "$words words · about ${formatDur(secs.toDouble())}",
+                    color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                )
                 TextButton({ clipboard.getText()?.text?.let { vm.updateText(it) } }) { Text("Paste") }
                 TextButton({ vm.updateText("") }, enabled = vm.text.isNotEmpty()) { Text("Clear") }
             }
@@ -474,7 +540,7 @@ private fun CreateScreen(vm: MainViewModel, openVoices: () -> Unit) {
                 )
                 TextButton({ openTtsSettings(ctx) }) { Text("Add phone voices (Hindi, Marathi, accents…)") }
                 if (vm.installed.isEmpty()) {
-                    Surface(onClick = openVoices, shape = RoundedCornerShape(14.dp), color = Color(0xFF221C38)) {
+                    Surface(onClick = openVoices, shape = RoundedCornerShape(14.dp), color = Highlight) {
                         Text(
                             "Want far more natural voices? Download a free neural voice pack in the Voices tab. It runs fully offline.",
                             color = TextHi, fontSize = 13.sp, modifier = Modifier.padding(12.dp),
@@ -507,6 +573,18 @@ private fun CreateScreen(vm: MainViewModel, openVoices: () -> Unit) {
             } else if (vm.speakers.size == 1) {
                 Text(vm.speakers[0].label, color = Muted, fontSize = 13.sp)
             }
+            if (vm.cloneModel?.id == vm.engineId) {
+                if (vm.myVoices.isEmpty()) {
+                    Surface(onClick = openVoices, shape = RoundedCornerShape(14.dp), color = Highlight) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(MicIcon, null, tint = Accent)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Record your voice first (10 seconds). Tap here.", color = TextHi, fontSize = 13.sp)
+                        }
+                    }
+                }
+                Text("English text only. Only use voices you have permission to use.", color = Muted, fontSize = 11.sp)
+            }
             OutlinedButton(
                 onClick = vm::preview,
                 enabled = !vm.busy || vm.previewing,
@@ -531,7 +609,7 @@ private fun CreateScreen(vm: MainViewModel, openVoices: () -> Unit) {
             modifier = Modifier.fillMaxWidth().height(56.dp),
         ) {
             if (vm.busy) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = OnAccent, strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(vm.busyLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
@@ -564,7 +642,7 @@ private fun NoteCard(vm: MainViewModel, n: Note, highlight: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
     val isPlaying = vm.playing == n.base
     Card(
-        colors = CardDefaults.cardColors(containerColor = if (highlight) Color(0xFF1C1730) else Surface1),
+        colors = CardDefaults.cardColors(containerColor = if (highlight) Highlight else Surface1),
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, if (highlight) Accent.copy(alpha = 0.5f) else Line),
         modifier = Modifier.fillMaxWidth(),
@@ -576,7 +654,7 @@ private fun NoteCard(vm: MainViewModel, n: Note, highlight: Boolean = false) {
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = if (isPlaying) Mint else Accent),
                 modifier = Modifier.size(48.dp),
             ) {
-                Icon(if (isPlaying) PauseIcon else Icons.Default.PlayArrow, null, tint = if (isPlaying) Color.Black else Color.White)
+                Icon(if (isPlaying) PauseIcon else Icons.Default.PlayArrow, null, tint = OnAccent)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -615,8 +693,13 @@ private fun NoteCard(vm: MainViewModel, n: Note, highlight: Boolean = false) {
                         onClick = { menu = false; vm.updateText(n.text) },
                     )
                     DropdownMenuItem(
-                        text = { Text("Delete", color = Color(0xFFFF6B81)) },
-                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF6B81)) },
+                        text = { Text("Report this audio", color = TextHi) },
+                        leadingIcon = { Icon(Icons.Default.Warning, null, tint = Muted) },
+                        onClick = { menu = false; reportAudio(ctx, n) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = Danger) },
+                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = Danger) },
                         onClick = { menu = false; vm.deleteNote(n) },
                     )
                 }
@@ -672,7 +755,8 @@ private fun VoicesScreen(vm: MainViewModel) {
     var rewardFor by remember { mutableStateOf<CatalogEntry?>(null) }
     val q = query.trim()
     fun matches(vararg fields: String?) = q.isEmpty() || fields.any { it?.contains(q, ignoreCase = true) == true }
-    val available = ModelCatalog.entries.filter { it.id !in installedIds }
+    var recordOpen by remember { mutableStateOf(false) }
+    val available = ModelCatalog.entries.filter { it.id !in installedIds && it.id != ModelCatalog.CLONE_ID }
     val shown = available.filter { e ->
         (genderFilter == null || e.hasGender(genderFilter)) &&
             (langFilter == null || e.language.split(" + ").contains(langFilter)) &&
@@ -719,9 +803,12 @@ private fun VoicesScreen(vm: MainViewModel) {
                 color = Muted, fontSize = 12.sp,
             )
         }
+        if (matches("my voice", "clone", "record", "own voice", "pocket")) {
+            item { MyVoiceCard(vm, onRecord = { recordOpen = true }, onDownload = { startDownload(it) }) }
+        }
         if (installedShown.isNotEmpty()) {
             item { SectionLabel("Installed") }
-            items(installedShown, key = { "i-" + it.id }) { m ->
+            items(installedShown.filter { !it.canClone }, key = { "i-" + it.id }) { m ->
                 Section {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -781,7 +868,7 @@ private fun VoicesScreen(vm: MainViewModel) {
                     }
                     if (progress == null) {
                         FilledIconButton({ startDownload(e) }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)) {
-                            Icon(DownloadIcon, "Download", tint = Color.White)
+                            Icon(DownloadIcon, "Download", tint = OnAccent)
                         }
                     } else {
                         TextButton({ vm.cancelDownload(e.id) }) { Text("Cancel") }
@@ -823,6 +910,7 @@ private fun VoicesScreen(vm: MainViewModel) {
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
+    if (recordOpen) RecordSheet(vm) { recordOpen = false }
 }
 
 @Composable
@@ -837,4 +925,200 @@ private fun Tag(text: String, color: Color) {
 @Composable
 private fun SectionLabel(t: String) {
     Text(t.uppercase(), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+}
+
+// ---------------------------------------------------------------- my voice
+
+@Composable
+private fun MyVoiceCard(vm: MainViewModel, onRecord: () -> Unit, onDownload: (CatalogEntry) -> Unit) {
+    val entry = ModelCatalog.byId(ModelCatalog.CLONE_ID)
+    val model = vm.cloneModel
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Highlight),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Accent.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(Accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                    Icon(MicIcon, null, tint = Accent, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("My Voice", color = TextHi, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text("Hear any text in your own voice", color = Muted, fontSize = 12.sp)
+                }
+                Tag("Beta", Mint)
+            }
+            Text(
+                "Record about 10 seconds once. The voice model runs on this phone and your recording never leaves it. English text only.",
+                color = Muted, fontSize = 12.sp,
+            )
+            vm.myVoices.forEach { v ->
+                val isPlaying = vm.playing == "mv-" + v.id
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ vm.togglePlayMyVoice(v) }) {
+                        Icon(if (isPlaying) PauseIcon else Icons.Default.PlayArrow, "Play", tint = Accent)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(v.name, color = TextHi, fontSize = 14.sp)
+                        Text("${"%.0f".format(v.durationSec)} s recording", color = Muted, fontSize = 11.sp)
+                    }
+                    IconButton({ vm.deleteMyVoice(v) }) { Icon(Icons.Default.Delete, "Delete", tint = Muted) }
+                }
+            }
+            if (model == null && entry != null) {
+                val progress = vm.downloads[entry.id]
+                if (progress == null) {
+                    Button(
+                        { onDownload(entry) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(DownloadIcon, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (entry.sizeMb > 0) "Get voice cloning (${entry.sizeMb} MB)" else "Get voice cloning")
+                    }
+                } else {
+                    if (progress < 0f) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint)
+                    else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Mint)
+                    TextButton({ vm.cancelDownload(entry.id) }) { Text("Cancel download") }
+                }
+            }
+            OutlinedButton(onRecord, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Icon(MicIcon, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (vm.myVoices.isEmpty()) "Record my voice" else "Record another voice")
+            }
+            if (model != null && vm.myVoices.isNotEmpty() && vm.engineId != model.id) {
+                TextButton({ vm.selectEngine(model.id) }) { Text("Use My Voice on the Create tab") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordSheet(vm: MainViewModel, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.startRecording() else vm.message = "Microphone permission is needed to record your voice"
+    }
+    fun startOrAsk() {
+        val ok = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (ok) vm.startRecording() else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+    ModalBottomSheet(
+        onDismissRequest = {
+            if (vm.recording) vm.finishRecording()
+            vm.discardTake()
+            onDismiss()
+        },
+        sheetState = state,
+        containerColor = Surface1,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Record your voice", color = TextHi, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            val take = vm.pendingTake
+            val report = vm.pendingReport
+            when {
+                !vm.cloneConsent -> {
+                    var agreed by remember { mutableStateOf(false) }
+                    Text(
+                        "VoxLocal makes a copy of a voice from a short recording. Please use it responsibly.",
+                        color = Muted, fontSize = 14.sp,
+                    )
+                    Row(verticalAlignment = Alignment.Top) {
+                        Checkbox(agreed, { agreed = it }, colors = CheckboxDefaults.colors(checkedColor = Accent))
+                        Text(
+                            "This is my own voice, or I have the speaker's clear permission. I won't use it to impersonate anyone or to deceive people.",
+                            color = TextHi, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                    Button(
+                        { vm.giveCloneConsent() }, enabled = agreed,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) { Text("Continue") }
+                }
+                take == null || report == null -> {
+                    Text("Read this aloud at your normal pace:", color = Muted, fontSize = 13.sp)
+                    Surface(color = Surface2, shape = RoundedCornerShape(16.dp)) {
+                        Text(READING_TEXT, color = TextHi, fontSize = 18.sp, lineHeight = 27.sp, modifier = Modifier.padding(16.dp))
+                    }
+                    Text("Quiet room · phone 15–20 cm from your mouth · no music in the background", color = Muted, fontSize = 12.sp)
+                    LinearProgressIndicator(
+                        progress = { vm.recordLevel },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        color = if (vm.recordLevel > 0.95f) Danger else Mint,
+                        trackColor = Surface2,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (vm.recording) "Recording… ${formatDur(vm.recordSeconds.toDouble())}" else "Tap the mic and start reading",
+                            color = TextHi, fontSize = 14.sp, modifier = Modifier.weight(1f),
+                        )
+                        FilledIconButton(
+                            onClick = { if (vm.recording) vm.finishRecording() else startOrAsk() },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = if (vm.recording) Danger else Accent),
+                            modifier = Modifier.size(64.dp),
+                        ) {
+                            Icon(if (vm.recording) StopIcon else MicIcon, if (vm.recording) "Stop" else "Record", tint = OnAccent, modifier = Modifier.size(28.dp))
+                        }
+                    }
+                    if (vm.recording && vm.recordSeconds >= 8f) {
+                        Text("That's enough, tap stop when you finish the sentence.", color = Mint, fontSize = 12.sp)
+                    }
+                }
+                else -> {
+                    var name by remember { mutableStateOf(if (vm.myVoices.isEmpty()) "My voice" else "My voice ${vm.myVoices.size + 1}") }
+                    val color = when (report.verdict) {
+                        Verdict.GOOD -> Mint
+                        Verdict.OK -> Color(0xFFE5B567)
+                        Verdict.BAD -> Danger
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Tag(report.verdict.label, color)
+                        Spacer(Modifier.width(8.dp))
+                        Text("${"%.1f".format(take.durationSec)} s recorded", color = Muted, fontSize = 12.sp)
+                    }
+                    report.notes.forEach { Text("• $it", color = TextHi, fontSize = 13.sp) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({ vm.playTake() }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                            Icon(if (vm.playing == "__take__") PauseIcon else Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Listen")
+                        }
+                        OutlinedButton({ vm.discardTake() }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                            Text("Retake")
+                        }
+                    }
+                    if (report.verdict != Verdict.BAD) {
+                        OutlinedTextField(
+                            value = name, onValueChange = { name = it.take(30) }, singleLine = true,
+                            label = { Text("Name this voice") },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, unfocusedBorderColor = Line),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Button(
+                            { vm.saveTake(name); onDismiss() },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                        ) { Text("Save voice", fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+            }
+        }
+    }
 }

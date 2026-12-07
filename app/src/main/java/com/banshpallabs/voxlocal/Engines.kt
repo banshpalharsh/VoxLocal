@@ -11,6 +11,8 @@ import com.k2fsa.sherpa.onnx.OfflineTtsKittenModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsPocketModelConfig
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -49,6 +51,18 @@ class SherpaEngine {
                 ),
                 numThreads = threads(), debug = false, provider = "cpu",
             )
+            ModelKind.POCKET -> OfflineTtsModelConfig(
+                pocket = OfflineTtsPocketModelConfig(
+                    lmFlow = m.pocket.getValue("lmFlow"),
+                    lmMain = m.pocket.getValue("lmMain"),
+                    encoder = m.pocket.getValue("encoder"),
+                    decoder = m.pocket.getValue("decoder"),
+                    textConditioner = m.pocket.getValue("textConditioner"),
+                    vocabJson = m.pocket.getValue("vocabJson"),
+                    tokenScoresJson = m.pocket.getValue("tokenScoresJson"),
+                ),
+                numThreads = threads(), debug = false, provider = "cpu",
+            )
             ModelKind.KITTEN -> OfflineTtsModelConfig(
                 kitten = OfflineTtsKittenModelConfig(
                     model = m.model, voices = m.voices, tokens = m.tokens, dataDir = m.dataDir,
@@ -69,6 +83,16 @@ class SherpaEngine {
         val sid = speakerId.coerceIn(0, (t.numSpeakers() - 1).coerceAtLeast(0))
         val audio = t.generate(text = text, sid = sid, speed = speed)
         if (audio.samples.isEmpty()) throw IOException("Model returned no audio (unsupported characters for this voice?)")
+        Pcm(AudioUtils.floatToPcm16(audio.samples), audio.sampleRate)
+    }
+
+    /** Zero-shot cloning: speaks [text] in the voice heard in [reference] (a few seconds of clean speech). */
+    suspend fun synthesizeCloned(m: InstalledModel, text: String, reference: Pcm, speed: Float): Pcm = lock.withLock {
+        val t = load(m)
+        val ref = FloatArray(reference.samples.size) { reference.samples[it] / 32768f }
+        val cfg = GenerationConfig(speed = speed, referenceAudio = ref, referenceSampleRate = reference.sampleRate)
+        val audio = t.generateWithConfig(text = text, config = cfg)
+        if (audio.samples.isEmpty()) throw IOException("No audio produced. Try a clearer recording or plain English text.")
         Pcm(AudioUtils.floatToPcm16(audio.samples), audio.sampleRate)
     }
 

@@ -48,6 +48,7 @@ data class CatalogEntry(
 }
 
 object ModelCatalog {
+    const val CLONE_ID = "sherpa-onnx-pocket-tts-int8-2026-01-26"
     private const val BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
 
     val entries = listOf(
@@ -65,6 +66,11 @@ object ModelCatalog {
             "kokoro-int8-multi-lang-v1_1", "Kokoro Multi-lang", "English + Chinese",
             "3 English female voices plus 100 Chinese voices.",
             BASE + "kokoro-int8-multi-lang-v1_1.tar.bz2", 140, Quality.BEST, female = 58, male = 45,
+        ),
+        CatalogEntry(
+            "sherpa-onnx-pocket-tts-int8-2026-01-26", "My Voice (Pocket TTS)", "English",
+            "Clone your own voice from a 10-second recording. English text only.",
+            BASE + "sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2", 0, Quality.BEST,
         ),
         CatalogEntry(
             "vits-piper-en_US-amy-low", "Piper Amy", "English",

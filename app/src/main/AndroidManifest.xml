@@ -3,6 +3,8 @@
 
     <!-- Only used to download voice packs. Speech generation never touches the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only for "My Voice": recording a short sample that stays on the phone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Android 11+ package visibility: needed to bind the phone's TTS engine -->
     <queries>
