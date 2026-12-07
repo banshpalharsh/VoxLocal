@@ -1,4 +1,4 @@
-package dev.banshpal.voxlocal
+package com.banshpallabs.voxlocal
 
 import android.content.Context
 import android.net.Uri

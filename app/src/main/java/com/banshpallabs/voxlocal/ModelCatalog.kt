@@ -1,4 +1,4 @@
-package dev.banshpal.voxlocal
+package com.banshpallabs.voxlocal
 
 /**
  * Downloadable voice packs. All are official sherpa-onnx conversions hosted on GitHub

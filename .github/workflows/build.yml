@@ -1,4 +1,4 @@
-name: Build APK
+name: Build
 
 on:
   push:
@@ -11,6 +11,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      VOX_VERSION_CODE: ${{ github.run_number }}
+      VOX_VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -29,23 +32,47 @@ jobs:
       - name: Check voice-pack URLs (informational)
         run: bash scripts/check-model-urls.sh || true
 
-      - name: Build release APK
+      # Play upload key lives only in repo secrets (Settings > Secrets and variables > Actions).
+      - name: Restore upload key
+        env:
+          KS: ${{ secrets.VOX_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "VOX_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "Upload key found: Play bundle will be signed."
+          else
+            echo "::warning::No upload key secret set. The Play bundle (.aab) will be unsigned."
+          fi
+
+      - name: Build test APK + Play bundle
+        env:
+          VOX_UPLOAD_STORE_PASSWORD: ${{ secrets.VOX_UPLOAD_STORE_PASSWORD }}
+          VOX_UPLOAD_KEY_ALIAS: ${{ secrets.VOX_UPLOAD_KEY_ALIAS }}
+          VOX_UPLOAD_KEY_PASSWORD: ${{ secrets.VOX_UPLOAD_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk VoxLocal.apk
-          ls -la VoxLocal.apk
+          ./gradlew --no-daemon assembleDebug bundleRelease
+          cp app/build/outputs/apk/debug/app-debug.apk VoxLocal-test.apk
+          cp app/build/outputs/bundle/release/app-release.aab VoxLocal-play.aab
+          ls -la VoxLocal-test.apk VoxLocal-play.aab
+          rm -f "$RUNNER_TEMP/upload.jks"
 
+      # Play bundle: download from the run's Artifacts and upload to Play Console.
       - uses: actions/upload-artifact@v4
         with:
-          name: VoxLocal-apk
-          path: VoxLocal.apk
+          name: VoxLocal-play-aab
+          path: VoxLocal-play.aab
+          retention-days: 30
 
-      # Easy phone download: Releases page always has the newest APK.
-      - name: Publish release
+      # Test build (Google test ads) for sideloading, on the Releases page.
+      - name: Publish test build
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: VoxLocal build ${{ github.run_number }}
-          files: VoxLocal.apk
+          name: VoxLocal 1.0.${{ github.run_number }} (test build)
+          body: |
+            Test build with Google's sample ads. Installs as "VoxLocal Test", next to the Play Store version.
+            Get the real app on Google Play once it's live.
+          files: VoxLocal-test.apk
           make_latest: true

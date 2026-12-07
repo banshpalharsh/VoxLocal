@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 
-package dev.banshpal.voxlocal
+package com.banshpallabs.voxlocal
 
 import android.content.Intent
 import android.os.Bundle
@@ -44,6 +44,14 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -140,6 +148,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) vm.receiveShared(intent)
+        Ads.gatherConsent(this)
         setContent {
             MaterialTheme(colorScheme = VoxColors) { App(vm) }
         }
@@ -162,6 +171,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(vm: MainViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var about by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm.message) {
         vm.message?.let {
@@ -172,7 +182,7 @@ private fun App(vm: MainViewModel) {
     Scaffold(
         containerColor = Bg,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { Header() },
+        topBar = { Header { about = true } },
         bottomBar = {
             NavigationBar(containerColor = Surface1) {
                 val colors = NavigationBarItemDefaults.colors(
@@ -193,10 +203,58 @@ private fun App(vm: MainViewModel) {
             }
         }
     }
+    if (about) AboutSheet { about = false }
+}
+
+private const val PRIVACY_URL = "https://banshpalharsh.github.io/voxlocal/privacy-policy.html"
+private const val SOURCE_URL = "https://github.com/banshpalharsh/VoxLocal"
+
+private fun openUrl(ctx: android.content.Context, url: String) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 @Composable
-private fun Header() {
+private fun AboutSheet(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Surface1) {
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("VoxLocal", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextHi)
+            Text("Version ${BuildConfig.VERSION_NAME} · by Banshpal Labs", color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Your text and voice notes are made and stored on this phone. Ads are shown by Google AdMob to keep the app free.",
+                color = Muted, fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            AboutRow("Rate VoxLocal on Google Play") {
+                val id = ctx.packageName.removeSuffix(".test")
+                runCatching {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.onFailure { openUrl(ctx, "https://play.google.com/store/apps/details?id=$id") }
+            }
+            AboutRow("Privacy policy") { openUrl(ctx, PRIVACY_URL) }
+            if (Ads.privacyOptionsRequired) {
+                AboutRow("Privacy & ad settings") { (ctx as? android.app.Activity)?.let { Ads.showPrivacyOptions(it) } }
+            }
+            AboutRow("Source code on GitHub") { openUrl(ctx, SOURCE_URL) }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Speech engine: sherpa-onnx (Apache-2.0). Voices: Kokoro, KittenTTS, Piper, each under its own license.",
+                color = Muted, fontSize = 11.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutRow(text: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = Surface2, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(text, color = TextHi, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+    }
+}
+
+@Composable
+private fun Header(onAbout: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(Bg).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -211,6 +269,8 @@ private fun Header() {
             Text("VoxLocal", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextHi)
             Text("Text → voice notes · 100% on-device", fontSize = 12.sp, color = Muted)
         }
+        Spacer(Modifier.weight(1f))
+        IconButton(onAbout) { Icon(Icons.Default.Info, "About", tint = Muted) }
     }
 }
 
@@ -234,27 +294,85 @@ private fun Section(title: String? = null, content: @Composable () -> Unit) {
 @Composable
 private fun Picker(label: String, value: String, options: List<VoiceOption>, enabled: Boolean = true, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            onClick = { if (enabled) open = true },
-            shape = RoundedCornerShape(14.dp),
-            color = Surface2,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(label, fontSize = 11.sp, color = Muted)
-                    Text(value, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Icon(Icons.Default.ArrowDropDown, null, tint = Muted)
+    Surface(
+        onClick = { if (enabled) open = true },
+        shape = RoundedCornerShape(14.dp),
+        color = Surface2,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, fontSize = 11.sp, color = Muted)
+                Text(value, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Icon(Icons.Default.ArrowDropDown, null, tint = Muted)
         }
-        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp).background(Surface2)) {
-            options.forEach { o ->
-                DropdownMenuItem(text = { Text(o.label, color = TextHi) }, onClick = { open = false; onPick(o.id) })
+    }
+    if (open) {
+        PickerSheet(label, value, options, onDismiss = { open = false }) { id ->
+            open = false
+            onPick(id)
+        }
+    }
+}
+
+/** Bottom-sheet list with a search box for long lists (phone voices, 100+ speakers). */
+@Composable
+private fun PickerSheet(title: String, selected: String, options: List<VoiceOption>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val searchable = options.size > 8
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = searchable)
+    var query by remember { mutableStateOf("") }
+    val shown = if (query.isBlank()) options else options.filter { it.label.contains(query.trim(), ignoreCase = true) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Surface1) {
+        Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
+            Text(title, color = TextHi, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Spacer(Modifier.height(8.dp))
+            if (searchable) {
+                SearchField(query, { query = it }, "Search ${options.size} options")
+                Spacer(Modifier.height(8.dp))
+            }
+            LazyColumn(Modifier.heightIn(max = 560.dp)) {
+                items(shown, key = { it.id }) { o ->
+                    val isSel = o.label == selected
+                    Surface(
+                        onClick = { onPick(o.id) },
+                        color = if (isSel) Color(0xFF241D3B) else Color.Transparent,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(o.label, color = TextHi, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            if (isSel) Icon(Icons.Default.Check, null, tint = Mint, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (shown.isEmpty()) {
+                    item { Text("Nothing matches \"$query\"", color = Muted, modifier = Modifier.padding(12.dp)) }
+                }
+                item { Spacer(Modifier.height(16.dp)) }
             }
         }
     }
+}
+
+@Composable
+private fun SearchField(value: String, onChange: (String) -> Unit, hint: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        placeholder = { Text(hint, color = Muted) },
+        leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) },
+        trailingIcon = {
+            if (value.isNotEmpty()) IconButton({ onChange("") }) { Icon(Icons.Default.Close, "Clear", tint = Muted) }
+        },
+        shape = RoundedCornerShape(14.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Accent, unfocusedBorderColor = Line,
+            focusedContainerColor = Surface2, unfocusedContainerColor = Surface2,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -325,7 +443,7 @@ private fun CreateScreen(vm: MainViewModel, openVoices: () -> Unit) {
 
         Section("Voice") {
             val engines = vm.engineOptions()
-            Picker("Engine", engines.firstOrNull { it.id == vm.engineId }?.label ?: "Phone voices", engines, !vm.busy) {
+            Picker("Voice source", engines.firstOrNull { it.id == vm.engineId }?.label ?: "Phone voices", engines, !vm.busy) {
                 vm.selectEngine(it)
             }
             if (isSystem) {
@@ -511,19 +629,29 @@ private fun NoteCard(vm: MainViewModel, n: Note, highlight: Boolean = false) {
 
 @Composable
 private fun LibraryScreen(vm: MainViewModel) {
-    if (vm.notes.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-            Text("No voice notes yet.\nGenerate one on the Create tab.", color = Muted, fontSize = 14.sp)
+    var query by rememberSaveable { mutableStateOf("") }
+    val q = query.trim()
+    val shown = if (q.isEmpty()) vm.notes else vm.notes.filter { it.text.contains(q, true) || it.voice.contains(q, true) }
+    Column(Modifier.fillMaxSize()) {
+        if (vm.notes.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                Text("No voice notes yet.\nGenerate one on the Create tab.", color = Muted, fontSize = 14.sp)
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item { Spacer(Modifier.height(4.dp)) }
+                if (vm.notes.size > 4) {
+                    item { SearchField(query, { query = it }, "Search ${vm.notes.size} notes by text or voice") }
+                }
+                items(shown, key = { it.base }) { n -> NoteCard(vm, n) }
+                if (shown.isEmpty()) item { Text("No notes match \"$q\".", color = Muted, modifier = Modifier.padding(8.dp)) }
+                item { Spacer(Modifier.height(12.dp)) }
+            }
         }
-        return
-    }
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item { Spacer(Modifier.height(4.dp)) }
-        items(vm.notes, key = { it.base }) { n -> NoteCard(vm, n) }
-        item { Spacer(Modifier.height(12.dp)) }
+        BannerAd()
     }
 }
 
@@ -540,10 +668,42 @@ private fun VoicesScreen(vm: MainViewModel) {
     val installedIds = vm.installed.map { it.id }.toSet()
     val genderFilter = when (genderIdx) { 1 -> Gender.FEMALE; 2 -> Gender.MALE; else -> null }
     val langFilter = ModelCatalog.languages.getOrNull(langIdx - 1)
+    var query by rememberSaveable { mutableStateOf("") }
+    var rewardFor by remember { mutableStateOf<CatalogEntry?>(null) }
+    val q = query.trim()
+    fun matches(vararg fields: String?) = q.isEmpty() || fields.any { it?.contains(q, ignoreCase = true) == true }
     val available = ModelCatalog.entries.filter { it.id !in installedIds }
     val shown = available.filter { e ->
         (genderFilter == null || e.hasGender(genderFilter)) &&
-            (langFilter == null || e.language.split(" + ").contains(langFilter))
+            (langFilter == null || e.language.split(" + ").contains(langFilter)) &&
+            matches(e.name, e.language, e.description, e.genderSummary, e.quality.label)
+    }
+    val installedShown = vm.installed.filter { m ->
+        val e = ModelCatalog.byId(m.id)
+        matches(m.displayName, e?.language, e?.description, e?.genderSummary)
+    }
+    // Big packs: offer an optional short video first (rewarded ad). Small packs download directly.
+    fun startDownload(e: CatalogEntry) {
+        if (e.sizeMb >= 90 && Ads.ready) rewardFor = e else vm.download(e)
+    }
+    rewardFor?.let { e ->
+        AlertDialog(
+            onDismissRequest = { rewardFor = null },
+            containerColor = Surface1,
+            title = { Text("Download ${e.name}", color = TextHi) },
+            text = {
+                Text(
+                    "${e.name} is a ${e.sizeMb} MB voice pack. Watch one short video to unlock the free download. After that it works offline forever.",
+                    color = Muted,
+                )
+            },
+            confirmButton = {
+                Button({ rewardFor = null; Ads.watchRewarded { vm.download(e) } }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+                    Text("Watch & download")
+                }
+            },
+            dismissButton = { TextButton({ rewardFor = null }) { Text("Not now") } },
+        )
     }
 
     LazyColumn(
@@ -552,14 +712,16 @@ private fun VoicesScreen(vm: MainViewModel) {
     ) {
         item {
             Spacer(Modifier.height(4.dp))
+            SearchField(query, { query = it }, "Search voices: Hindi, female, Kokoro…")
+            Spacer(Modifier.height(6.dp))
             Text(
-                "Neural voices are downloaded once, then everything runs on your phone's CPU. Your text never leaves the device.",
-                color = Muted, fontSize = 13.sp,
+                "Voices are downloaded once, then everything runs on your phone. Your text never leaves the device.",
+                color = Muted, fontSize = 12.sp,
             )
         }
-        if (vm.installed.isNotEmpty()) {
+        if (installedShown.isNotEmpty()) {
             item { SectionLabel("Installed") }
-            items(vm.installed, key = { "i-" + it.id }) { m ->
+            items(installedShown, key = { "i-" + it.id }) { m ->
                 Section {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -592,7 +754,7 @@ private fun VoicesScreen(vm: MainViewModel) {
                 }
             }
             if (shown.isEmpty()) {
-                item { Text("No voice packs match these filters.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(4.dp)) }
+                item { Text(if (q.isNotEmpty()) "No voice packs match \"$q\"." else "No voice packs match these filters.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(4.dp)) }
             }
         }
         items(shown, key = { "c-" + it.id }) { e ->
@@ -618,7 +780,7 @@ private fun VoicesScreen(vm: MainViewModel) {
                         }
                     }
                     if (progress == null) {
-                        FilledIconButton({ vm.download(e) }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)) {
+                        FilledIconButton({ startDownload(e) }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)) {
                             Icon(DownloadIcon, "Download", tint = Color.White)
                         }
                     } else {

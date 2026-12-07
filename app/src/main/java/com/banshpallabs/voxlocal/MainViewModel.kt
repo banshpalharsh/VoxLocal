@@ -1,4 +1,4 @@
-package dev.banshpal.voxlocal
+package com.banshpallabs.voxlocal
 
 import android.app.Application
 import android.content.Intent
@@ -145,8 +145,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun engineOptions(): List<VoiceOption> =
-        listOf(VoiceOption(SYSTEM_ENGINE, "Phone voices (built-in, offline)")) +
-            installed.map { VoiceOption(it.id, "${it.displayName} · neural") }
+        listOf(VoiceOption(SYSTEM_ENGINE, "Phone voices (built-in)")) +
+            installed.map { m ->
+                val e = ModelCatalog.byId(m.id)
+                VoiceOption(m.id, listOfNotNull(m.displayName, e?.language, e?.genderSummary?.ifEmpty { null }).joinToString(" · "))
+            }
 
     private fun currentModel(): InstalledModel? = installed.firstOrNull { it.id == engineId }
 
@@ -227,7 +230,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshNotes()
                 val secs = (System.currentTimeMillis() - started) / 1000.0
                 message = "Done in %.1fs — %.1fs of audio".format(secs, note.durationSec)
-                togglePlay(note)
+                // Every 2nd note may show an ad first; the note plays when it closes.
+                Ads.afterVoiceNote { togglePlay(note) }
             } catch (t: Throwable) {
                 message = "Failed: ${t.message ?: t.javaClass.simpleName}"
             } finally {

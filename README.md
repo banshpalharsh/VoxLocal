@@ -19,12 +19,17 @@ I wanted a simple way to turn text into voice notes I could drop into WhatsApp w
 - Library of everything you generated, with playback
 - Share text from any app (Chrome, Notes, WhatsApp...) into VoxLocal and it's ready to generate
 - Import a voice pack from local storage, so you never need internet on the phone at all
+- Search everywhere: voice packs, phone voices (hundreds of them), speakers and your saved notes
 
 ## Install
 
-1. Open the [Releases](../../releases) page on your phone and download the latest `VoxLocal.apk`.
+**Google Play:** coming soon. That's the version to use day to day.
+
+**Test builds:** every commit is built and posted on the [Releases](../../releases) page as `VoxLocal-test.apk`. These show Google's sample ads and install as a separate app called *VoxLocal Test*, so they never clash with the Play version.
+
+1. Open the [Releases](../../releases) page on your phone and download the latest `VoxLocal-test.apk`.
 2. Android will ask to allow installs from your browser / file manager. Allow it once.
-3. Open VoxLocal.
+3. Open VoxLocal Test.
 
 Needs Android 10 or newer and a 64-bit phone (basically anything from the last 6 years).
 
@@ -70,9 +75,25 @@ Select text anywhere → Share → VoxLocal. The text lands in the editor.
 
 ## Privacy
 
-- The only network request the app makes is downloading a voice pack you chose.
-- No analytics, no accounts, no ads.
 - Your text and audio never leave the phone unless you share them.
+- No accounts, no analytics, no servers of mine.
+- The app is free and shows ads from Google AdMob. In regions that need it (EEA, UK, etc.) it asks for consent first, and you can change that later in *About → Privacy & ad settings*.
+- Network is used only for voice-pack downloads (from GitHub) and ads.
+
+Full policy: [VoxLocal Privacy Policy](https://banshpalharsh.github.io/voxlocal/privacy-policy.html)
+
+### How ads are placed
+
+I kept them out of the way:
+
+| Ad | When |
+|---|---|
+| App open | When you open the app (never on your very first launch), or come back after 4+ hours |
+| Video | After every 2nd voice note, never within a minute of another full-screen ad. The note plays right after |
+| Rewarded video | Only if you choose it, to unlock a big voice pack (Kokoro). If no ad is available the download just starts |
+| Banner | Bottom of the Library tab |
+
+Ads never block a feature. Offline, the app works the same, just without ads.
 
 ## Building it yourself
 
@@ -82,8 +103,8 @@ You need JDK 17 and the Android SDK (Android Studio is easiest).
 git clone https://github.com/banshpalharsh/VoxLocal.git
 cd VoxLocal
 bash scripts/fetch-sherpa.sh        # pulls sherpa-onnx native libs + Kotlin bindings
-./gradlew assembleRelease
-adb install -r app/build/outputs/apk/release/app-release.apk
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 On Windows run the fetch script from Git Bash or WSL.
@@ -112,12 +133,20 @@ Project layout:
 | `ModelCatalog.kt` | List of downloadable voice packs |
 | `AudioUtils.kt` | WAV read/write, AAC encoder |
 | `Notes.kt` | Saved notes, sharing, export to Music |
+| `Ads.kt` | Consent, ad loading and the frequency rules above |
 
 Voice packs are unpacked with path-traversal and symlink checks, and downloads are HTTPS only, since the app pulls archives from the internet.
 
-## Signing
+## Builds and signing
 
-`app/voxlocal.keystore` (password `voxlocal`) is committed on purpose so every CI build installs over the previous one. It's not secret. If you publish your own build anywhere, generate your own key.
+| Build | Ads | Signed with | Output |
+|---|---|---|---|
+| `debug` (test) | Google sample ad units | `app/voxlocal.keystore` (public, password `voxlocal`) | `VoxLocal-test.apk` on Releases |
+| `release` (Play) | Real AdMob units | Private upload key from repo secrets | `VoxLocal-play.aab` in the workflow's Artifacts |
+
+The upload key is never committed. CI reads it from four Actions secrets: `VOX_UPLOAD_KEYSTORE_BASE64`, `VOX_UPLOAD_STORE_PASSWORD`, `VOX_UPLOAD_KEY_ALIAS`, `VOX_UPLOAD_KEY_PASSWORD`. Without them the Play bundle is built unsigned.
+
+Version code = workflow run number, so every Play upload is automatically higher than the last.
 
 ## Roadmap
 
