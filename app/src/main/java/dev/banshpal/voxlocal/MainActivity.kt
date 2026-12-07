@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -265,6 +268,24 @@ private fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPoin
     }
 }
 
+@Composable
+private fun ChipRow(options: List<Pair<String, Boolean>>, onClick: (Int) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { i, (label, selected) ->
+            FilterChip(
+                selected = selected,
+                onClick = { onClick(i) },
+                label = { Text(label, fontSize = 13.sp) },
+                shape = RoundedCornerShape(10.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Surface2, labelColor = Muted,
+                    selectedContainerColor = Accent, selectedLabelColor = Color.White,
+                ),
+            )
+        }
+    }
+}
+
 private fun formatDur(s: Double): String {
     val t = s.roundToInt()
     return "%d:%02d".format(t / 60, t % 60)
@@ -308,37 +329,75 @@ private fun CreateScreen(vm: MainViewModel, openVoices: () -> Unit) {
                 vm.selectEngine(it)
             }
             if (isSystem) {
-                val voices = listOf(VoiceOption("", "Default voice")) + vm.systemVoices
+                val langs = vm.systemLanguages()
+                if (langs.size > 1) {
+                    Picker(
+                        "Language (${langs.size} available offline)",
+                        vm.systemLanguage ?: "All languages",
+                        listOf(VoiceOption("", "All languages")) + langs.map { VoiceOption(it, it) },
+                    ) { vm.selectSystemLanguage(it.ifEmpty { null }) }
+                }
+                val shown = vm.filteredSystemVoices()
+                val current = vm.systemVoices.firstOrNull { it.id == vm.systemVoice }
+                fun sysLabel(v: SysVoice) = if (vm.systemLanguage == null) "${v.language} · ${v.label}" else v.label
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         Picker(
-                            "Phone voice (${vm.systemVoices.size} offline)",
-                            vm.systemVoices.firstOrNull { it.id == vm.systemVoice }?.label ?: "Default voice",
-                            voices,
+                            "Phone voice (${shown.size})",
+                            current?.let { sysLabel(it) } ?: "Default voice",
+                            listOf(VoiceOption("", "Default voice")) + shown.map { VoiceOption(it.id, sysLabel(it)) },
                         ) { vm.selectSystemVoice(it) }
                     }
                     IconButton({ vm.refreshSystemVoices() }) { Icon(Icons.Default.Refresh, "Refresh", tint = Muted) }
                 }
+                Text(
+                    "Android doesn't say if a phone voice is male or female. Use Preview to hear it.",
+                    color = Muted, fontSize = 11.sp,
+                )
                 TextButton({ openTtsSettings(ctx) }) { Text("Add phone voices (Hindi, Marathi, accents…)") }
                 if (vm.installed.isEmpty()) {
                     Surface(onClick = openVoices, shape = RoundedCornerShape(14.dp), color = Color(0xFF221C38)) {
                         Text(
-                            "Want far more natural voices? Download a free neural voice pack in the Voices tab — it runs fully offline.",
+                            "Want far more natural voices? Download a free neural voice pack in the Voices tab. It runs fully offline.",
                             color = TextHi, fontSize = 13.sp, modifier = Modifier.padding(12.dp),
                         )
                     }
                 }
-            } else if (vm.speakers.size in 2..60) {
-                Picker(
-                    "Speaker",
-                    vm.speakers.getOrNull(vm.speakerIndex) ?: "Speaker ${vm.speakerIndex}",
-                    vm.speakers.mapIndexed { i, s -> VoiceOption(i.toString(), s) },
-                ) { vm.selectSpeaker(it.toInt()) }
-            } else if (vm.speakers.size > 60) {
-                LabeledSlider(
-                    "Speaker (of ${vm.speakers.size})", vm.speakerIndex.toFloat(), 0f..(vm.speakers.size - 1).toFloat(),
-                    { "#${it.roundToInt()}" }, { vm.selectSpeaker(it.roundToInt()) }, {},
-                )
+            } else if (vm.speakers.size > 1) {
+                if (vm.hasGenderInfo()) {
+                    val f = vm.speakers.count { it.gender == Gender.FEMALE }
+                    val m = vm.speakers.count { it.gender == Gender.MALE }
+                    val opts = listOf(null to "All ${vm.speakers.size}", Gender.FEMALE to "Female $f", Gender.MALE to "Male $m")
+                        .filter { it.first == null || (if (it.first == Gender.FEMALE) f else m) > 0 }
+                    ChipRow(opts.map { it.second to (vm.speakerGender == it.first) }) { i -> vm.setSpeakerGender(opts[i].first) }
+                }
+                val shown = vm.filteredSpeakers()
+                val cur = vm.speakers.getOrNull(vm.speakerIndex)
+                if (shown.size <= 120) {
+                    Picker(
+                        "Speaker (${shown.size})",
+                        cur?.label ?: "Speaker ${vm.speakerIndex}",
+                        shown.map { VoiceOption(it.id.toString(), it.label) },
+                    ) { vm.selectSpeaker(it.toInt()) }
+                } else {
+                    LabeledSlider(
+                        "Speaker (of ${vm.speakers.size})", vm.speakerIndex.toFloat(), 0f..(vm.speakers.size - 1).toFloat(),
+                        { "#${it.roundToInt()}" }, { vm.selectSpeaker(it.roundToInt()) }, {},
+                    )
+                    Text("This pack doesn't label its speakers. Slide and tap Preview to find one you like.", color = Muted, fontSize = 11.sp)
+                }
+            } else if (vm.speakers.size == 1) {
+                Text(vm.speakers[0].label, color = Muted, fontSize = 13.sp)
+            }
+            OutlinedButton(
+                onClick = vm::preview,
+                enabled = !vm.busy || vm.previewing,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(if (vm.previewing) PauseIcon else Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (vm.previewing) "Stop preview" else "Preview this voice")
             }
             LabeledSlider("Speed", vm.speed, 0.5f..2.0f, { "%.2fx".format(it) }, { vm.speed = it }, vm::persistSliders)
             if (isSystem) {
@@ -476,7 +535,16 @@ private fun VoicesScreen(vm: MainViewModel) {
         uri?.let { vm.importModel(it) }
     }
     var customUrl by rememberSaveable { mutableStateOf("") }
+    var genderIdx by rememberSaveable { mutableIntStateOf(0) }   // 0 all, 1 female, 2 male
+    var langIdx by rememberSaveable { mutableIntStateOf(0) }     // 0 all, else ModelCatalog.languages[i-1]
     val installedIds = vm.installed.map { it.id }.toSet()
+    val genderFilter = when (genderIdx) { 1 -> Gender.FEMALE; 2 -> Gender.MALE; else -> null }
+    val langFilter = ModelCatalog.languages.getOrNull(langIdx - 1)
+    val available = ModelCatalog.entries.filter { it.id !in installedIds }
+    val shown = available.filter { e ->
+        (genderFilter == null || e.hasGender(genderFilter)) &&
+            (langFilter == null || e.language.split(" + ").contains(langFilter))
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -495,9 +563,14 @@ private fun VoicesScreen(vm: MainViewModel) {
                 Section {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
+                            val e = ModelCatalog.byId(m.id)
                             Text(m.displayName, color = TextHi, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "${m.kind.name.lowercase().replaceFirstChar { it.uppercase() }} · ${m.sizeBytes / (1024 * 1024)} MB",
+                                listOfNotNull(
+                                    e?.language,
+                                    e?.genderSummary?.takeIf { it.isNotEmpty() },
+                                    "${m.sizeBytes / (1024 * 1024)} MB",
+                                ).joinToString(" · "),
                                 color = Muted, fontSize = 12.sp,
                             )
                         }
@@ -510,8 +583,19 @@ private fun VoicesScreen(vm: MainViewModel) {
             }
         }
 
-        item { SectionLabel("Download voice packs") }
-        items(ModelCatalog.entries.filter { it.id !in installedIds }, key = { "c-" + it.id }) { e ->
+        if (available.isNotEmpty()) {
+            item { SectionLabel("Download voice packs") }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChipRow(listOf("All", "Female", "Male").mapIndexed { i, l -> l to (genderIdx == i) }) { genderIdx = it }
+                    ChipRow((listOf("All languages") + ModelCatalog.languages).mapIndexed { i, l -> l to (langIdx == i) }) { langIdx = it }
+                }
+            }
+            if (shown.isEmpty()) {
+                item { Text("No voice packs match these filters.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(4.dp)) }
+            }
+        }
+        items(shown, key = { "c-" + it.id }) { e ->
             val progress = vm.downloads[e.id]
             Section {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -526,6 +610,12 @@ private fun VoicesScreen(vm: MainViewModel) {
                             )
                         }
                         Text(e.description, color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Tag(e.quality.label, Accent)
+                            if (e.genderSummary.isNotEmpty()) Tag(e.genderSummary, TextHi)
+                            if (e.sizeMb > 0) Tag("${e.sizeMb} MB", Muted)
+                        }
                     }
                     if (progress == null) {
                         FilledIconButton({ vm.download(e) }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)) {
@@ -571,6 +661,15 @@ private fun VoicesScreen(vm: MainViewModel) {
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
+}
+
+@Composable
+private fun Tag(text: String, color: Color) {
+    Text(
+        text, color = color, fontSize = 11.sp, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
 
 @Composable

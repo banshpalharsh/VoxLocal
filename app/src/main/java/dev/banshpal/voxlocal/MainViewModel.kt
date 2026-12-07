@@ -21,6 +21,11 @@ const val SYSTEM_ENGINE = "__system__"
 
 data class VoiceOption(val id: String, val label: String)
 
+/** One offline voice from the phone's TTS engine. */
+data class SysVoice(val id: String, val language: String, val langCode: String, val label: String)
+
+private const val PREVIEW_ID = "__preview__"
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx = app.applicationContext
     private val prefs = ctx.getSharedPreferences("vox", 0)
@@ -53,8 +58,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val installed = mutableStateListOf<InstalledModel>()
     val notes = mutableStateListOf<Note>()
-    val systemVoices = mutableStateListOf<VoiceOption>()
-    val speakers = mutableStateListOf<String>()
+    val systemVoices = mutableStateListOf<SysVoice>()
+    val speakers = mutableStateListOf<SpeakerInfo>()
+
+    /** null = all. Filters the speaker picker on the Create tab. */
+    var speakerGender by mutableStateOf<Gender?>(null)
+    /** null = all languages. Filters the phone voice picker. */
+    var systemLanguage by mutableStateOf(prefs.getString("sysLang", null))
+        private set
     val downloads = mutableStateMapOf<String, Float>()
     private val downloadJobs = HashMap<String, Job>()
     private val cancelled: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -103,6 +114,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("sysVoice", name).apply()
     }
 
+    fun selectSystemLanguage(lang: String?) {
+        systemLanguage = lang
+        prefs.edit().putString("sysLang", lang).apply()
+        // Keep the chosen voice only if it still matches the filter.
+        if (lang != null && systemVoices.firstOrNull { it.id == systemVoice }?.language != lang) {
+            systemVoices.firstOrNull { it.language == lang }?.let { selectSystemVoice(it.id) }
+        }
+    }
+
+    fun filteredSystemVoices(): List<SysVoice> =
+        systemLanguage?.let { l -> systemVoices.filter { it.language == l } } ?: systemVoices
+
+    fun systemLanguages(): List<String> = systemVoices.map { it.language }.distinct().sorted()
+
+    fun filteredSpeakers(): List<SpeakerInfo> =
+        speakerGender?.let { g -> speakers.filter { it.gender == g } } ?: speakers
+
+    fun setSpeakerGender(g: Gender?) {
+        speakerGender = g
+        val shown = filteredSpeakers()
+        if (shown.none { it.id == speakerIndex }) shown.firstOrNull()?.let { selectSpeaker(it.id) }
+    }
+
+    fun hasGenderInfo(): Boolean = speakers.any { it.gender != Gender.UNKNOWN }
+
     fun persistSliders() {
         prefs.edit().putFloat("speed", speed).putFloat("pitch", pitch).apply()
     }
@@ -129,10 +165,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         systemVoices.clear()
         systemVoices.addAll(
             system.offlineVoices().map { v ->
-                val quality = if (v.quality >= 400) " · HQ" else ""
-                VoiceOption(v.name, "${v.locale.displayName} — ${v.name}$quality")
+                val lang = v.locale.displayName
+                // Google names voices like "en-in-x-ene-local": show the short code, not the raw id.
+                val code = Regex("-x-([a-z0-9]+)").find(v.name)?.groupValues?.get(1)?.uppercase()
+                val name = code?.let { "Voice $it" } ?: v.name
+                val hq = if (v.quality >= 400) " · HQ" else ""
+                SysVoice(v.name, lang, v.locale.language, "$name$hq")
             }
         )
+        if (systemLanguage != null && systemVoices.none { it.language == systemLanguage }) systemLanguage = null
     }
 
     private fun refreshSpeakers() {
@@ -144,7 +185,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val n = withContext(Dispatchers.Default) { sherpa.speakerCount(m) }
                 speakers.clear()
-                speakers.addAll(ModelCatalog.speakerNames(m.root.name, n))
+                speakers.addAll(ModelCatalog.speakers(m.id, m.root.name, n))
+                if (speakerGender != null && speakers.none { it.gender == speakerGender }) speakerGender = null
+                // Keep the user's male/female choice when switching packs.
+                if (speakerGender != null && speakers.getOrNull(speakerIndex)?.gender != speakerGender) {
+                    speakers.firstOrNull { it.gender == speakerGender }?.let { selectSpeaker(it.id) }
+                }
                 if (speakerIndex >= speakers.size) selectSpeaker(0)
             } catch (t: Throwable) {
                 message = "Couldn't load voice: ${t.message}"
@@ -168,10 +214,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val (pcm, label) = withContext(Dispatchers.Default) {
                     if (m == null) {
                         val p = system.synthesize(input, systemVoice, speed, pitch, ctx.cacheDir)
-                        p to "Phone · ${systemVoices.firstOrNull { it.id == systemVoice }?.label ?: "default voice"}"
+                        val v = systemVoices.firstOrNull { it.id == systemVoice }
+                        p to (v?.let { "Phone · ${it.language} ${it.label}" } ?: "Phone · default voice")
                     } else {
                         val p = sherpa.synthesize(m, input, speakerIndex, speed)
-                        p to "${m.displayName} · ${speakers.getOrNull(speakerIndex) ?: "Speaker $speakerIndex"}"
+                        p to "${m.displayName} · ${speakers.getOrNull(speakerIndex)?.name ?: "Speaker $speakerIndex"}"
                     }
                 }
                 val note = withContext(Dispatchers.IO) { notesRepo.save(AudioUtils.padTail(pcm), input, label) }
@@ -188,11 +235,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------ preview
+
+    /** Speaks a short sample with the current voice settings. Nothing is saved to the library. */
+    fun preview() {
+        if (busy) return
+        if (playing == PREVIEW_ID) { stopPlayback(); return }
+        stopPlayback()
+        viewModelScope.launch {
+            busy = true
+            busyLabel = "Preparing preview…"
+            try {
+                val m = currentModel()
+                val pcm = withContext(Dispatchers.Default) {
+                    if (m == null) {
+                        val lang = systemVoices.firstOrNull { it.id == systemVoice }?.langCode
+                            ?: java.util.Locale.getDefault().language
+                        system.synthesize(ModelCatalog.sampleText(lang), systemVoice, speed, pitch, ctx.cacheDir)
+                    } else {
+                        val spk = speakers.getOrNull(speakerIndex)
+                        val lang = if (spk?.accent == "Chinese") "Chinese" else ModelCatalog.byId(m.id)?.language ?: "English"
+                        sherpa.synthesize(m, ModelCatalog.sampleText(lang), speakerIndex, speed)
+                    }
+                }
+                val f = java.io.File(ctx.cacheDir, "preview.wav")
+                withContext(Dispatchers.IO) { AudioUtils.writeWav(f, pcm) }
+                playFile(f, PREVIEW_ID)
+            } catch (t: Throwable) {
+                message = "Preview failed: ${t.message ?: t.javaClass.simpleName}"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val previewing: Boolean get() = playing == PREVIEW_ID
+
     // ------------------------------------------------------------ playback
     fun togglePlay(n: Note) {
         if (playing == n.base) { stopPlayback(); return }
         stopPlayback()
-        val f = if (n.m4a.isFile) n.m4a else n.wav
+        playFile(if (n.m4a.isFile) n.m4a else n.wav, n.base)
+    }
+
+    private fun playFile(f: java.io.File, id: String) {
         runCatching {
             player = MediaPlayer().apply {
                 setDataSource(f.path)
@@ -200,7 +286,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 prepare()
                 start()
             }
-            playing = n.base
+            playing = id
         }.onFailure { message = "Can't play: ${it.message}" }
     }
 

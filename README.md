@@ -11,7 +11,10 @@ I wanted a simple way to turn text into voice notes I could drop into WhatsApp w
   - **Phone voices**: whatever TTS engine your phone already has (Google, Samsung, etc.). Only offline voices are shown. Good for Hindi, Marathi and other Indian languages.
   - **Neural voices**: Kokoro, Kitten and Piper models running locally with ONNX Runtime. These sound a lot more natural. One-time download, then fully offline.
 - Speed control for every voice, pitch for phone voices
-- Pick a speaker on multi-voice packs (Kokoro has 11, Kitten 8, LibriTTS-R has 904)
+- **Preview** button: hear the selected voice say a short line before you generate anything (Hindi voices preview in Hindi)
+- Male / Female filter for speakers, with names and accents (US, UK, Hindi, Chinese)
+- Voice packs can be filtered by gender and language, and show size, quality and how many male/female voices are inside
+- Phone voices can be filtered by language (only voices that work offline are listed)
 - Share straight to WhatsApp/Telegram/anything, or save to `Music/VoxLocal`
 - Library of everything you generated, with playback
 - Share text from any app (Chrome, Notes, WhatsApp...) into VoxLocal and it's ready to generate
@@ -34,13 +37,23 @@ Needs Android 10 or newer and a 64-bit phone (basically anything from the last 6
 4. Tap the share icon and send it.
 
 **Better voices:**
-1. Go to the **Voices** tab.
-2. Download **Kitten Nano** first. It's small and fast, good for testing your phone.
-3. If your phone handles it well, grab **Kokoro**. It's the most natural one but heavier.
-4. Back on **Create**, switch the engine to the voice you downloaded and pick a speaker.
+1. Go to the **Voices** tab. Use the chips at the top to show only Female or Male voices, or only Hindi / English packs.
+2. Download **Kitten Nano** first (25 MB). It's small and fast, good for testing your phone.
+3. If your phone handles it well, grab **Kokoro** (98 MB). It's the most natural one but heavier.
+4. Back on **Create**, switch the engine to the voice you downloaded.
+5. Tap **Female** or **Male** to narrow the speaker list, pick one, and hit **Preview this voice** to hear it.
+
+**Picking a voice quickly:**
+
+| Want | Pack | Speakers |
+|---|---|---|
+| Fast, small download | Kitten Nano | 4 female, 4 male |
+| Most natural English | Kokoro | 7 female, 4 male (US + UK) |
+| Hindi | Piper Pratham / Priyamvada | 1 male / 1 female |
+| Lots of variety | Piper LibriTTS-R | 904 (not labelled, use the slider + Preview) |
 
 **Hindi / other Indian languages:**
-Phone voices are the easiest route. Tap *Add phone voices* on the Create tab, install the language in your phone's TTS settings, come back and hit refresh next to the voice picker. Hindi neural packs are listed in the Voices tab too.
+Download **Piper Pratham** (male) or **Piper Priyamvada** (female) from the Voices tab, and type in Devanagari. For other languages use phone voices: tap *Add phone voices* on the Create tab, install the language in your phone's TTS settings, come back, hit refresh and pick it from the **Language** filter. Android doesn't expose whether a phone voice is male or female, so use Preview to check.
 
 **No internet on the phone at all:**
 Download a sherpa-onnx TTS pack (`.tar.bz2`) on a computer, copy it to the phone, then use **Voices → Import voice pack from storage**.
@@ -111,6 +124,7 @@ Voice packs are unpacked with path-traversal and symlink checks, and downloads a
 - [ ] OGG/Opus export so WhatsApp shows it as a real voice message
 - [ ] Background generation for very long text
 - [ ] More Indian-language neural voices
+- [ ] Favourite voices
 - [ ] Voice cloning, once on-device models get light enough
 
 ## Credits
